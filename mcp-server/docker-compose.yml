@@ -1,0 +1,29 @@
+services:
+  kalaartha-mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kalaartha-mcp:local
+    container_name: kalaartha-mcp
+    stdin_open: true
+    tty: false
+    environment:
+      KALAARTHA_MCP_DATA_DIR: /data
+      KALAARTHA_CALLER_ID: ${KALAARTHA_CALLER_ID:?Isi ID anggota Anda}
+      KALAARTHA_CALLER_NAME: ${KALAARTHA_CALLER_NAME:-Pengguna KalaArtha}
+      KALAARTHA_CALLER_ROLE: ${KALAARTHA_CALLER_ROLE:?Isi jabatan Anda}
+      KALAARTHA_MCP_TOKEN: ${KALAARTHA_MCP_TOKEN:?Buat token acak panjang Anda}
+      KALAARTHA_MCP_TOKEN_HASH: ${KALAARTHA_MCP_TOKEN_HASH:?Isi SHA-256 hex dari token}
+    volumes:
+      - kalaartha-data:/data
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  kalaartha-data:
