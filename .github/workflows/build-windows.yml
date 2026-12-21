@@ -1,5 +1,3 @@
-name: Build KalaArtha Windows (.exe)
-
 on:
   workflow_dispatch:
   push:
@@ -11,6 +9,7 @@ on:
       - "pubspec.yaml"
       - "pubspec.lock"
       - "analysis_options.yaml"
+      - "installer/**"
       - ".github/workflows/build-windows.yml"
 
 permissions:
@@ -27,15 +26,21 @@ jobs:
     steps:
       - name: Ambil kode
         uses: actions/checkout@v4
+
       - name: Pasang Flutter (stable)
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+
       - name: Unduh dependensi
         run: flutter pub get
+
       - name: Analisis kode
+        # Info deprecation lama tidak menggagalkan build;
+        # error dan warning tetap fatal.
         run: flutter analyze --no-fatal-infos
+
       - name: Jalankan pengujian
         run: flutter test
 
@@ -45,28 +50,55 @@ jobs:
     steps:
       - name: Ambil kode
         uses: actions/checkout@v4
+
       - name: Pasang Flutter (stable)
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+
       - name: Aktifkan Windows desktop
         run: flutter config --enable-windows-desktop
+
+      # Folder platform windows/ belum tentu ada di repo; buat bila perlu.
+      # Langkah ini hanya berjalan di mesin CI, tidak mengubah repo Anda.
       - name: Buat folder platform Windows bila belum ada
         shell: pwsh
         run: |
           if (-not (Test-Path "windows/CMakeLists.txt")) {
             flutter create --platforms=windows --project-name kalaartha .
           }
+
       - name: Unduh dependensi
         run: flutter pub get
+
       - name: Build rilis Windows
         run: flutter build windows --release
+
       - name: Unggah hasil build sebagai artifact
         uses: actions/upload-artifact@v4
         with:
           name: KalaArtha-Windows
           path: build/windows/x64/runner/Release/
+          if-no-files-found: error
+          retention-days: 30
+
+      # Kemas folder Release menjadi satu installer .exe (Inno Setup 6).
+      - name: Pasang Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Compile installer KalaArtha-Setup.exe
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\kalaartha.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Unggah installer sebagai artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KalaArtha-Setup
+          path: installer/Output/KalaArtha-Setup.exe
           if-no-files-found: error
           retention-days: 30
 
@@ -76,15 +108,19 @@ jobs:
     steps:
       - name: Ambil kode
         uses: actions/checkout@v4
+
       - name: Pasang Rust (stable)
         uses: dtolnay/rust-toolchain@stable
+
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: mcp-server
+
       - name: Jalankan pengujian Rust
         working-directory: mcp-server
         run: cargo test
+
       - name: Build rilis server MCP
         working-directory: mcp-server
         run: cargo build --release
