@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Diskusi dan tanya jawab
+    url: https://github.com/muhariff012/KalaArtha/discussions
+    about: Tanya cara pakai, diskusi ide, dan hal umum lain — gunakan Discussions, bukan Issue.
+  - name: Panduan berkontribusi
+    url: https://github.com/muhariff012/KalaArtha/blob/main/CONTRIBUTING.md
+    about: Cara melaporkan bug, mengusulkan fitur, dan mengirim Pull Request.
