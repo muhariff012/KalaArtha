@@ -17,7 +17,7 @@ enum CommitteeRole {
   sekretaris,
   bendahara,
   koordinator,
-  anggota
+  anggota,
 }
 
 extension CommitteeRoleInfo on CommitteeRole {
@@ -128,14 +128,17 @@ extension CommitteeRoleInfo on CommitteeRole {
 /// Huruf/angka kode invite tanpa karakter ambigu (tanpa 0, 1, I, L, O).
 const String inviteCodeAlphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 
-final RegExp inviteCodePattern =
-    RegExp(r'^KALA-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$');
+final RegExp inviteCodePattern = RegExp(
+  r'^KALA-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,8}$',
+);
 
-/// Buat kode invite baru, mis. `KALA-7K2QX9`.
+/// Buat kode invite baru, mis. `KALA-7K2QX9AB` (8 karakter dari
+/// alfabet 31 simbol dengan Random.secure, ~39,6 bit entropi;
+/// kode lama 6 karakter tetap diterima saat bergabung).
 String generateInviteCode([Random? random]) {
   final Random rng = random ?? Random.secure();
   final StringBuffer buffer = StringBuffer('KALA-');
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 8; i++) {
     buffer.write(inviteCodeAlphabet[rng.nextInt(inviteCodeAlphabet.length)]);
   }
   return buffer.toString();
@@ -146,7 +149,9 @@ String generateInviteCode([Random? random]) {
 String normalizeInviteCode(String input) {
   String compact = input.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
   if (compact.startsWith('KALA')) compact = compact.substring(4);
-  if (compact.length == 6) return 'KALA-$compact';
+  if (compact.length == 6 || compact.length == 8) {
+    return 'KALA-$compact';
+  }
   return compact.isEmpty ? '' : 'KALA-$compact';
 }
 
@@ -307,10 +312,7 @@ class GroupMember {
 
 /// Anggaran satu divisi/bidang dengan pagu yang ditetapkan Bendahara.
 class DivisionBudget {
-  DivisionBudget({
-    required this.division,
-    required this.limitAmount,
-  });
+  DivisionBudget({required this.division, required this.limitAmount});
 
   String division;
   int limitAmount;
@@ -330,6 +332,9 @@ enum FundRequestStatus {
   diajukan,
   diperiksaBendahara,
   disetujuiKetua,
+  dicairkan,
+  realisasi,
+  selesai,
   ditolak,
 }
 
@@ -341,15 +346,22 @@ extension FundRequestStatusInfo on FundRequestStatus {
       case FundRequestStatus.diperiksaBendahara:
         return 'Diperiksa Bendahara — menunggu Ketua';
       case FundRequestStatus.disetujuiKetua:
-        return 'Disetujui Ketua';
+        return 'Disetujui Ketua — menunggu pencairan';
+      case FundRequestStatus.dicairkan:
+        return 'Dicairkan (uang muka)';
+      case FundRequestStatus.realisasi:
+        return 'Realisasi dilaporkan';
+      case FundRequestStatus.selesai:
+        return 'Selesai & selisih beres';
       case FundRequestStatus.ditolak:
         return 'Ditolak';
     }
   }
 }
 
-/// Pengajuan dana divisi: diajukan anggota/koordinator, diperiksa
-/// Bendahara, lalu disetujui atau ditolak Ketua.
+/// Pengajuan dana divisi dengan rantai lengkap: diajukan → diperiksa
+/// Bendahara → disetujui Ketua → dicairkan/uang muka → realisasi +
+/// bukti → selisih dikembalikan → selesai.
 class FundRequest {
   FundRequest({
     required this.id,
@@ -360,7 +372,20 @@ class FundRequest {
     this.status = FundRequestStatus.diajukan,
     this.note = '',
     DateTime? createdAt,
-  }) : createdAt = createdAt ?? DateTime.now();
+    this.reviewNote = '',
+    this.reviewedBy = '',
+    this.reviewedAt,
+    this.decisionNote = '',
+    this.decidedBy = '',
+    this.decidedAt,
+    this.disbursedAmount = 0,
+    this.disbursedBy = '',
+    this.disbursedAt,
+    this.realizedAmount = 0,
+    this.returnedAmount = 0,
+    List<String>? transactionIds,
+  })  : createdAt = createdAt ?? DateTime.now(),
+        transactionIds = transactionIds ?? <String>[];
 
   final String id;
   String division;
@@ -368,8 +393,30 @@ class FundRequest {
   int amount;
   String requesterName;
   FundRequestStatus status;
+
+  /// Catatan pengaju.
   String note;
   final DateTime createdAt;
+  String reviewNote;
+  String reviewedBy;
+  DateTime? reviewedAt;
+  String decisionNote;
+  String decidedBy;
+  DateTime? decidedAt;
+
+  /// Uang muka yang dicairkan Bendahara.
+  int disbursedAmount;
+  String disbursedBy;
+  DateTime? disbursedAt;
+
+  /// Realisasi belanja yang dilaporkan + selisih yang dikembalikan.
+  int realizedAmount;
+  int returnedAmount;
+
+  /// Transaksi pengeluaran yang terhubung ke pengajuan ini.
+  final List<String> transactionIds;
+
+  int get outstanding => disbursedAmount - realizedAmount - returnedAmount;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
@@ -380,6 +427,18 @@ class FundRequest {
         'status': status.name,
         'note': note,
         'createdAt': createdAt.toIso8601String(),
+        'reviewNote': reviewNote,
+        'reviewedBy': reviewedBy,
+        'reviewedAt': reviewedAt?.toIso8601String(),
+        'decisionNote': decisionNote,
+        'decidedBy': decidedBy,
+        'decidedAt': decidedAt?.toIso8601String(),
+        'disbursedAmount': disbursedAmount,
+        'disbursedBy': disbursedBy,
+        'disbursedAt': disbursedAt?.toIso8601String(),
+        'realizedAmount': realizedAmount,
+        'returnedAmount': returnedAmount,
+        'transactionIds': transactionIds,
       };
 
   factory FundRequest.fromJson(Map<String, dynamic> json) => FundRequest(
@@ -394,6 +453,89 @@ class FundRequest {
         ),
         note: json['note'] as String? ?? '',
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+        reviewNote: json['reviewNote'] as String? ?? '',
+        reviewedBy: json['reviewedBy'] as String? ?? '',
+        reviewedAt: DateTime.tryParse(json['reviewedAt'] as String? ?? ''),
+        decisionNote: json['decisionNote'] as String? ?? '',
+        decidedBy: json['decidedBy'] as String? ?? '',
+        decidedAt: DateTime.tryParse(json['decidedAt'] as String? ?? ''),
+        disbursedAmount: json['disbursedAmount'] as int? ?? 0,
+        disbursedBy: json['disbursedBy'] as String? ?? '',
+        disbursedAt: DateTime.tryParse(json['disbursedAt'] as String? ?? ''),
+        realizedAmount: json['realizedAmount'] as int? ?? 0,
+        returnedAmount: json['returnedAmount'] as int? ?? 0,
+        transactionIds: <String>[
+          for (final Object? item
+              in (json['transactionIds'] as List<dynamic>? ?? <dynamic>[]))
+            if (item is String) item,
+        ],
+      );
+}
+
+/// Status siklus acara sampai penutupan.
+enum EventStatus { persiapan, berjalan, selesai, lpj, ditutup }
+
+extension EventStatusInfo on EventStatus {
+  String get label {
+    switch (this) {
+      case EventStatus.persiapan:
+        return 'Persiapan';
+      case EventStatus.berjalan:
+        return 'Berjalan';
+      case EventStatus.selesai:
+        return 'Selesai';
+      case EventStatus.lpj:
+        return 'Pelaporan LPJ';
+      case EventStatus.ditutup:
+        return 'Ditutup (terkunci)';
+    }
+  }
+}
+
+/// Satu item RAB (rencana anggaran biaya) per divisi.
+class RabItem {
+  RabItem({
+    required this.id,
+    required this.division,
+    required this.item,
+    this.quantity = 1,
+    this.unit = 'paket',
+    this.unitPrice = 0,
+    this.fundingSource = '',
+    this.responsible = '',
+  });
+
+  final String id;
+  String division;
+  String item;
+  int quantity;
+  String unit;
+  int unitPrice;
+  String fundingSource;
+  String responsible;
+
+  int get total => quantity * unitPrice;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'division': division,
+        'item': item,
+        'quantity': quantity,
+        'unit': unit,
+        'unitPrice': unitPrice,
+        'fundingSource': fundingSource,
+        'responsible': responsible,
+      };
+
+  factory RabItem.fromJson(Map<String, dynamic> json) => RabItem(
+        id: json['id'] as String? ?? '',
+        division: json['division'] as String? ?? 'Umum',
+        item: json['item'] as String? ?? 'Item RAB',
+        quantity: json['quantity'] as int? ?? 1,
+        unit: json['unit'] as String? ?? 'paket',
+        unitPrice: json['unitPrice'] as int? ?? 0,
+        fundingSource: json['fundingSource'] as String? ?? '',
+        responsible: json['responsible'] as String? ?? '',
       );
 }
 
@@ -408,6 +550,20 @@ class Committee {
     List<GroupMember>? members,
     List<DivisionBudget>? budgets,
     List<FundRequest>? fundRequests,
+    List<RabItem>? rabItems,
+    this.eventStatus = EventStatus.persiapan,
+    this.isSample = false,
+    this.eventLocation = '',
+    this.institution = '',
+    this.supervisorName = '',
+    this.targetParticipants = 0,
+    this.actualParticipants = 0,
+    this.narrative = '',
+    this.evaluation = '',
+    this.handoverNote = '',
+    this.remainingFundDecision = '',
+    this.closedAt,
+    this.closedBy = '',
     String? inviteCode,
     this.financePasswordSalt,
     this.financePasswordHash,
@@ -417,6 +573,7 @@ class Committee {
         members = members ?? <GroupMember>[],
         budgets = budgets ?? <DivisionBudget>[],
         fundRequests = fundRequests ?? <FundRequest>[],
+        rabItems = rabItems ?? <RabItem>[],
         inviteCode = isValidInviteCode(inviteCode ?? '')
             ? normalizeInviteCode(inviteCode!)
             : generateInviteCode();
@@ -438,6 +595,36 @@ class Committee {
 
   /// Pengajuan dana divisi dan status pemeriksaannya.
   final List<FundRequest> fundRequests;
+
+  /// Rincian RAB per item; pagu divisi adalah ringkasannya.
+  final List<RabItem> rabItems;
+
+  /// Status siklus acara; [EventStatus.ditutup] mengunci data.
+  EventStatus eventStatus;
+
+  /// True untuk panitia data contoh bawaan (terpisah dari acara nyata).
+  bool isSample;
+  String eventLocation;
+  String institution;
+  String supervisorName;
+  int targetParticipants;
+  int actualParticipants;
+
+  /// Narasi kegiatan untuk dokumen LPJ.
+  String narrative;
+  String evaluation;
+
+  /// Catatan serah terima (sisa dana, aset, dokumen).
+  String handoverNote;
+
+  /// Keputusan tindak lanjut sisa dana.
+  String remainingFundDecision;
+  DateTime? closedAt;
+  String closedBy;
+
+  bool get isClosed => eventStatus == EventStatus.ditutup;
+  int get rabTotal =>
+      rabItems.fold<int>(0, (int sum, RabItem r) => sum + r.total);
 
   /// Hash ber-salt password keuangan. Password asli tidak pernah
   /// disimpan. Null berarti password keuangan belum dibuat bersama
@@ -514,6 +701,20 @@ class Committee {
         'budgets': budgets.map((DivisionBudget b) => b.toJson()).toList(),
         'fundRequests':
             fundRequests.map((FundRequest r) => r.toJson()).toList(),
+        'rabItems': rabItems.map((RabItem r) => r.toJson()).toList(),
+        'eventStatus': eventStatus.name,
+        'isSample': isSample,
+        'eventLocation': eventLocation,
+        'institution': institution,
+        'supervisorName': supervisorName,
+        'targetParticipants': targetParticipants,
+        'actualParticipants': actualParticipants,
+        'narrative': narrative,
+        'evaluation': evaluation,
+        'handoverNote': handoverNote,
+        'remainingFundDecision': remainingFundDecision,
+        'closedAt': closedAt?.toIso8601String(),
+        'closedBy': closedBy,
         'financePasswordSalt': financePasswordSalt,
         'financePasswordHash': financePasswordHash,
         'financePasswordIterations': financePasswordIterations,
@@ -545,6 +746,27 @@ class Committee {
               in (json['fundRequests'] as List<dynamic>? ?? <dynamic>[]))
             if (item is Map<String, dynamic>) FundRequest.fromJson(item),
         ],
+        rabItems: <RabItem>[
+          for (final Object? item
+              in (json['rabItems'] as List<dynamic>? ?? <dynamic>[]))
+            if (item is Map<String, dynamic>) RabItem.fromJson(item),
+        ],
+        eventStatus: EventStatus.values.firstWhere(
+          (EventStatus v) => v.name == json['eventStatus'],
+          orElse: () => EventStatus.persiapan,
+        ),
+        isSample: json['isSample'] as bool? ?? false,
+        eventLocation: json['eventLocation'] as String? ?? '',
+        institution: json['institution'] as String? ?? '',
+        supervisorName: json['supervisorName'] as String? ?? '',
+        targetParticipants: json['targetParticipants'] as int? ?? 0,
+        actualParticipants: json['actualParticipants'] as int? ?? 0,
+        narrative: json['narrative'] as String? ?? '',
+        evaluation: json['evaluation'] as String? ?? '',
+        handoverNote: json['handoverNote'] as String? ?? '',
+        remainingFundDecision: json['remainingFundDecision'] as String? ?? '',
+        closedAt: DateTime.tryParse(json['closedAt'] as String? ?? ''),
+        closedBy: json['closedBy'] as String? ?? '',
         financePasswordSalt: json['financePasswordSalt'] as String?,
         financePasswordHash: json['financePasswordHash'] as String?,
         financePasswordIterations:
@@ -586,49 +808,55 @@ List<({String title, CommitteeRole role, String division, String? parentTitle})>
       title: 'Ketua',
       role: CommitteeRole.ketua,
       division: '',
-      parentTitle: null
+      parentTitle: null,
     ),
     (
       title: 'Wakil Ketua',
       role: CommitteeRole.wakilKetua,
       division: '',
-      parentTitle: 'Ketua'
+      parentTitle: 'Ketua',
     ),
     (
       title: 'Sekretaris',
       role: CommitteeRole.sekretaris,
       division: '',
-      parentTitle: 'Ketua'
+      parentTitle: 'Ketua',
     ),
     (
       title: 'Bendahara',
       role: CommitteeRole.bendahara,
       division: '',
-      parentTitle: 'Ketua'
+      parentTitle: 'Ketua',
     ),
     (
       title: 'Koordinator Acara',
       role: CommitteeRole.koordinator,
       division: 'Acara',
-      parentTitle: 'Wakil Ketua'
+      parentTitle: 'Wakil Ketua',
     ),
     (
       title: 'Koordinator Perlengkapan',
       role: CommitteeRole.koordinator,
       division: 'Perlengkapan',
-      parentTitle: 'Wakil Ketua'
+      parentTitle: 'Wakil Ketua',
     ),
     (
       title: 'Koordinator Humas & Publikasi',
       role: CommitteeRole.koordinator,
       division: 'Humas',
-      parentTitle: 'Wakil Ketua'
+      parentTitle: 'Wakil Ketua',
     ),
     (
       title: 'Koordinator Konsumsi',
       role: CommitteeRole.koordinator,
       division: 'Konsumsi',
-      parentTitle: 'Wakil Ketua'
+      parentTitle: 'Wakil Ketua',
+    ),
+    (
+      title: 'Koordinator Dokumentasi',
+      role: CommitteeRole.koordinator,
+      division: 'Dokumentasi',
+      parentTitle: 'Wakil Ketua',
     ),
   ];
 }

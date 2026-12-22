@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -36,7 +37,9 @@ class CommitteePage extends StatelessWidget {
               ? 'Belum ada panitia. Buat panitia baru atau gunakan AI.'
               : '${committee.name}'
                   '${committee.eventName.isEmpty ? '' : ' • ${committee.eventName}'}'
-                  ' • acara ${formatTanggalSingkat(committee.eventDate)}',
+                  ' • acara ${formatTanggalSingkat(committee.eventDate)}'
+                  ' • ${committee.eventStatus.label}'
+                  '${committee.isSample ? ' • DATA CONTOH' : ''}',
           actions: <Widget>[
             OutlinedButton.icon(
               onPressed: () => _showJoinGroup(context),
@@ -107,6 +110,8 @@ class CommitteePage extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                   _inviteCard(context, committee),
+                  const SizedBox(height: 18),
+                  _eventLifecycleCard(context, committee),
                   const SizedBox(height: 18),
                   _membersCard(context, committee),
                   const SizedBox(height: 18),
@@ -312,6 +317,279 @@ class CommitteePage extends StatelessWidget {
     if (result != null && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(result.message)),
+      );
+    }
+  }
+
+  Widget _eventLifecycleCard(BuildContext context, Committee committee) {
+    final ThemeData theme = Theme.of(context);
+    final bool isChair = store.actingRole == CommitteeRole.ketua;
+    return HoverCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SectionTitle(
+            title: 'Status Acara, LPJ & Penutupan',
+            icon: Icons.flag_outlined,
+            trailing: TagChip(
+              label: committee.eventStatus.label,
+              color: committee.isClosed
+                  ? theme.colorScheme.error
+                  : theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            committee.isClosed
+                ? 'Acara ditutup ${committee.closedBy.isEmpty ? '' : 'oleh ${committee.closedBy}'} '
+                    'dan datanya terkunci read-only. LPJ tetap dapat '
+                    'diunduh dari halaman Keuangan.'
+                : 'Alur: Persiapan → Berjalan → Selesai → Pelaporan LPJ '
+                    '→ Ditutup. Isi narasi, peserta, evaluasi, sisa '
+                    'dana, dan serah terima sebelum menutup acara.',
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final EventStatus status in EventStatus.values)
+                if (status != EventStatus.ditutup)
+                  ChoiceChip(
+                    label: Text(status.label),
+                    selected: committee.eventStatus == status,
+                    onSelected: isChair && !committee.isClosed
+                        ? (_) => store.setEventStatus(status)
+                        : null,
+                  ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: <Widget>[
+              OutlinedButton.icon(
+                onPressed: committee.isClosed
+                    ? null
+                    : () => _showEventReportDialog(context, committee),
+                icon: const Icon(Icons.description_outlined),
+                label: const Text('Isi Data LPJ & Evaluasi'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _exportBackup(context, committee),
+                icon: const Icon(Icons.backup_outlined),
+                label: const Text('Backup Acara'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _importBackup(context),
+                icon: const Icon(Icons.restore_outlined),
+                label: const Text('Restore Backup'),
+              ),
+              if (!committee.isClosed)
+                FilledButton.icon(
+                  onPressed: isChair
+                      ? () => _confirmCloseEvent(context, committee)
+                      : null,
+                  icon: const Icon(Icons.lock_outline),
+                  label: const Text('Tutup Acara (Kunci Data)'),
+                )
+              else
+                FilledButton.icon(
+                  onPressed: isChair ? store.reopenEvent : null,
+                  icon: const Icon(Icons.lock_open_outlined),
+                  label: const Text('Buka Kembali untuk Revisi'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmCloseEvent(
+    BuildContext context,
+    Committee committee,
+  ) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Tutup acara dan kunci data?'),
+        content: const Text(
+          'Setelah ditutup, transaksi, tugas, jadwal, jabatan, dan '
+          'pagu acara ini tidak dapat diubah. LPJ tetap dapat '
+          'diunduh. Ketua dapat membuka kembali untuk revisi resmi '
+          'dan tindakan itu tercatat di audit.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Tutup & Kunci'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) store.closeEvent();
+  }
+
+  Future<void> _showEventReportDialog(
+    BuildContext context,
+    Committee committee,
+  ) async {
+    final TextEditingController location =
+        TextEditingController(text: committee.eventLocation);
+    final TextEditingController institution =
+        TextEditingController(text: committee.institution);
+    final TextEditingController supervisor =
+        TextEditingController(text: committee.supervisorName);
+    final TextEditingController target = TextEditingController(
+      text: committee.targetParticipants == 0
+          ? ''
+          : committee.targetParticipants.toString(),
+    );
+    final TextEditingController actual = TextEditingController(
+      text: committee.actualParticipants == 0
+          ? ''
+          : committee.actualParticipants.toString(),
+    );
+    final TextEditingController narrative =
+        TextEditingController(text: committee.narrative);
+    final TextEditingController evaluation =
+        TextEditingController(text: committee.evaluation);
+    final TextEditingController handover =
+        TextEditingController(text: committee.handoverNote);
+    final TextEditingController remaining =
+        TextEditingController(text: committee.remainingFundDecision);
+    Widget field(TextEditingController c, String label, {int lines = 1}) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TextField(
+            controller: c,
+            maxLines: lines,
+            decoration: InputDecoration(labelText: label),
+          ),
+        );
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Data LPJ, Evaluasi & Serah Terima'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                field(location, 'Lokasi acara'),
+                field(institution, 'Institusi penyelenggara'),
+                field(supervisor, 'Nama pembina (pengesahan LPJ)'),
+                Row(
+                  children: <Widget>[
+                    Expanded(child: field(target, 'Target peserta')),
+                    const SizedBox(width: 12),
+                    Expanded(child: field(actual, 'Peserta hadir')),
+                  ],
+                ),
+                field(narrative, 'Narasi kegiatan', lines: 4),
+                field(evaluation, 'Evaluasi & rekomendasi', lines: 3),
+                field(
+                  remaining,
+                  'Tindak lanjut sisa dana',
+                  lines: 2,
+                ),
+                field(handover, 'Catatan serah terima', lines: 2),
+              ],
+            ),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final bool ok = store.updateEventReport(
+                eventLocation: location.text,
+                institution: institution.text,
+                supervisorName: supervisor.text,
+                targetParticipants: int.tryParse(target.text) ?? 0,
+                actualParticipants: int.tryParse(actual.text) ?? 0,
+                narrative: narrative.text,
+                evaluation: evaluation.text,
+                handoverNote: handover.text,
+                remainingFundDecision: remaining.text,
+              );
+              Navigator.of(dialogContext).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ok
+                        ? 'Data LPJ tersimpan.'
+                        : 'Hanya Ketua/Sekretaris/Bendahara yang dapat '
+                            'mengisi data LPJ.',
+                  ),
+                ),
+              );
+            },
+            child: const Text('Simpan Data LPJ'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _exportBackup(
+    BuildContext context,
+    Committee committee,
+  ) async {
+    final String? encoded = store.exportEventBackup();
+    if (encoded == null) return;
+    final Uri? saved = await FilePicker.saveFile(
+      dialogTitle: 'Backup satu acara KalaArtha',
+      fileName: 'Backup-${committee.name.replaceAll(' ', '-')}.json',
+      bytes: Uint8List.fromList(utf8.encode(encoded)),
+      mimeType: 'application/json',
+    );
+    if (context.mounted && saved != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Backup acara tersimpan (tanpa password keuangan).',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _importBackup(BuildContext context) async {
+    final PlatformFile? file = await FilePicker.pickFile(
+      dialogTitle: 'Pilih berkas backup acara KalaArtha',
+      type: FileType.custom,
+      allowedExtensions: <String>['json'],
+    );
+    if (file == null) return;
+    final String text = utf8.decode(await file.readAsBytes());
+    Committee? restored;
+    try {
+      restored = store.importEventBackup(text);
+    } on Object {
+      restored = null;
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            restored == null
+                ? 'Berkas backup tidak valid.'
+                : 'Backup "${restored.name}" dipulihkan sebagai '
+                    'acara terpisah.',
+          ),
+        ),
       );
     }
   }

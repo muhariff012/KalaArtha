@@ -97,7 +97,8 @@ Catatan:
 | `KALAARTHA_CALLER_NAME` | Nama profil pemanggil (opsional) |
 | `KALAARTHA_CALLER_ROLE` | Jabatan pemanggil (wajib) |
 | `KALAARTHA_MCP_DATA_DIR` | Folder data server (bawaan: `~/.local/share/kalaartha-mcp`) |
-| `KALAARTHA_MCP_TOKEN` + `KALAARTHA_MCP_TOKEN_HASH` | Token per pengguna untuk server yang di-host; hash adalah SHA-256 hex dari token |
+| `KALAARTHA_MCP_TOKEN` + `KALAARTHA_MCP_TOKEN_HASH` | Token per pengguna (wajib); hash adalah SHA-256 hex dari token |
+| `KALAARTHA_MCP_ALLOW_NO_TOKEN=1` | Pengecualian sadar untuk pemakaian lokal di komputer sendiri tanpa token |
 
 ## Daftar Tools
 

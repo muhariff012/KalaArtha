@@ -6,6 +6,7 @@ import 'package:kalaartha/format.dart';
 import 'package:kalaartha/models.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:kalaartha/services/excel_export.dart';
+import 'package:kalaartha/services/lpj_export.dart';
 import 'package:kalaartha/state.dart';
 import 'package:kalaartha/widgets/avatar.dart';
 import 'package:kalaartha/widgets/charts.dart';
@@ -29,7 +30,7 @@ class FinancePage extends StatelessWidget {
         PageHeader(
           title: 'Keuangan',
           subtitle: 'Saldo kas ${formatRupiah(store.balance)} • '
-              '${store.transactions.length} transaksi tercatat',
+              '${store.activeTransactions.length} transaksi tercatat',
           actions: <Widget>[
             OutlinedButton.icon(
               onPressed: store.canEditFinance
@@ -39,6 +40,15 @@ class FinancePage extends StatelessWidget {
                 store.canEditFinance ? Icons.download : Icons.lock,
               ),
               label: const Text('Unduh Excel'),
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton.icon(
+              onPressed:
+                  store.canEditFinance ? () => _downloadLpj(context) : null,
+              icon: Icon(
+                store.canEditFinance ? Icons.description_outlined : Icons.lock,
+              ),
+              label: const Text('Unduh LPJ'),
             ),
             const SizedBox(width: 10),
             FilledButton.icon(
@@ -69,6 +79,10 @@ class FinancePage extends StatelessWidget {
                 _budgetsCard(context),
                 const SizedBox(height: 18),
                 _fundRequestsCard(context),
+                const SizedBox(height: 18),
+                _rabCard(context),
+                const SizedBox(height: 18),
+                _auditCard(context),
                 const SizedBox(height: 18),
                 LayoutBuilder(
                   builder: (
@@ -183,7 +197,7 @@ class FinancePage extends StatelessWidget {
                         icon: Icons.receipt_long,
                       ),
                       const SizedBox(height: 8),
-                      if (store.transactions.isEmpty)
+                      if (store.activeTransactions.isEmpty)
                         const EmptyState(
                           icon: Icons.receipt_long,
                           message: 'Belum ada transaksi. Catat pemasukan atau '
@@ -191,7 +205,7 @@ class FinancePage extends StatelessWidget {
                         )
                       else
                         for (final TransactionItem item
-                            in store.transactions.take(15))
+                            in store.activeTransactions.take(15))
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: CircleAvatar(
@@ -215,8 +229,10 @@ class FinancePage extends StatelessWidget {
                               ),
                             ),
                             subtitle: Text(
-                              '${item.category} • '
-                              '${formatTanggalSingkat(item.date)}',
+                              '${item.category} • ${item.division} • '
+                              '${formatTanggalSingkat(item.date)} • '
+                              '${item.proofStatus.label}'
+                              '${item.recordedBy.isEmpty ? '' : ' • dicatat ${item.recordedBy}'}',
                             ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -231,6 +247,21 @@ class FinancePage extends StatelessWidget {
                                         : theme.colorScheme.error,
                                   ),
                                 ),
+                                if (!item.isIncome &&
+                                    item.proofStatus !=
+                                        ProofStatus.terverifikasi)
+                                  IconButton(
+                                    tooltip: 'Verifikasi bukti',
+                                    icon: const Icon(
+                                      Icons.verified_outlined,
+                                    ),
+                                    onPressed: store.canEditFinance
+                                        ? () => store.verifyTransactionProof(
+                                              item.id,
+                                              ProofStatus.terverifikasi,
+                                            )
+                                        : null,
+                                  ),
                                 IconButton(
                                   tooltip: store.canEditFinance
                                       ? 'Ubah transaksi'
@@ -394,17 +425,44 @@ class FinancePage extends StatelessWidget {
       fileName: financeExcelFileName(committee, DateTime.now()),
       bytes: buildFinanceWorkbook(
         committee: committee,
-        transactions: store.transactions
-            .where((TransactionItem t) => t.committeeId == committee.id)
-            .toList(),
+        transactions: store.activeTransactions,
         fundRequests: committee.fundRequests,
+        auditLog: store.activeAuditLog,
       ),
       mimeType:
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
     if (context.mounted && saved != null) {
+      store.recordExportAudit('Excel keuangan');
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Laporan keuangan Excel diunduh.')),
+      );
+    }
+  }
+
+  Future<void> _downloadLpj(BuildContext context) async {
+    final Committee? committee = store.activeCommittee;
+    if (committee == null || !store.canEditFinance) return;
+    final Uri? saved = await FilePicker.saveFile(
+      dialogTitle: 'Unduh dokumen LPJ siap cetak',
+      fileName: lpjFileName(committee, DateTime.now()),
+      bytes: buildLpjHtml(
+        committee: committee,
+        transactions: store.activeTransactions,
+        tasks: store.activeTasks,
+        schedules: store.activeSchedules,
+        auditLog: store.activeAuditLog,
+      ),
+      mimeType: 'text/html',
+    );
+    if (context.mounted && saved != null) {
+      store.recordExportAudit('Dokumen LPJ');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'LPJ diunduh. Buka di browser lalu Cetak untuk PDF.',
+          ),
+        ),
       );
     }
   }
@@ -1005,9 +1063,16 @@ class FinancePage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const SectionTitle(
+          SectionTitle(
             title: 'Anggaran per Divisi',
             icon: Icons.pie_chart_outline,
+            trailing: OutlinedButton.icon(
+              onPressed: store.canEditFinance
+                  ? () => _showAddDivisionBudgetDialog(context)
+                  : null,
+              icon: const Icon(Icons.add),
+              label: const Text('Tambah Divisi/Pagu'),
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -1151,6 +1216,56 @@ class FinancePage extends StatelessWidget {
     );
   }
 
+  Future<void> _showAddDivisionBudgetDialog(BuildContext context) async {
+    final TextEditingController division = TextEditingController();
+    final TextEditingController amount = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Tambah Divisi / Pagu'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            TextField(
+              controller: division,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Nama divisi'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.digitsOnly,
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Pagu anggaran (Rp)',
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (division.text.trim().isNotEmpty) {
+                store.setDivisionBudget(
+                  division.text.trim(),
+                  int.tryParse(amount.text) ?? 0,
+                );
+              }
+              Navigator.of(dialogContext).pop();
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _fundRequestsCard(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final List<FundRequest> requests =
@@ -1234,11 +1349,14 @@ class FinancePage extends StatelessWidget {
                         TagChip(
                           label: request.status.label,
                           color: switch (request.status) {
-                            FundRequestStatus.disetujuiKetua =>
+                            FundRequestStatus.disetujuiKetua ||
+                            FundRequestStatus.selesai =>
                               AppColors.success,
                             FundRequestStatus.ditolak =>
                               theme.colorScheme.error,
-                            FundRequestStatus.diperiksaBendahara =>
+                            FundRequestStatus.diperiksaBendahara ||
+                            FundRequestStatus.dicairkan ||
+                            FundRequestStatus.realisasi =>
                               theme.colorScheme.primary,
                             FundRequestStatus.diajukan =>
                               Colors.orange.shade800,
@@ -1264,6 +1382,26 @@ class FinancePage extends StatelessWidget {
                           ),
                         ],
                         if (request.status ==
+                                FundRequestStatus.disetujuiKetua &&
+                            store.isActingTreasurer)
+                          FilledButton.icon(
+                            onPressed: store.canEditFinance
+                                ? () => store.disburseFundRequest(request.id)
+                                : null,
+                            icon: const Icon(Icons.payments_outlined),
+                            label: const Text('Cairkan Uang Muka'),
+                          ),
+                        if ((request.status == FundRequestStatus.dicairkan ||
+                                request.status ==
+                                    FundRequestStatus.realisasi) &&
+                            store.canEditFinance)
+                          FilledButton.icon(
+                            onPressed: () =>
+                                _showSettleDialog(context, request),
+                            icon: const Icon(Icons.receipt_long_outlined),
+                            label: const Text('Laporkan Realisasi'),
+                          ),
+                        if (request.status ==
                                 FundRequestStatus.diperiksaBendahara &&
                             store.actingRole ==
                                 CommitteeRole.ketua) ...<Widget>[
@@ -1286,7 +1424,317 @@ class FinancePage extends StatelessWidget {
                         ],
                       ],
                     ),
+                    if (request.disbursedAmount > 0) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Dicairkan ${formatRupiah(request.disbursedAmount)}'
+                        '${request.disbursedBy.isEmpty ? '' : ' oleh ${request.disbursedBy}'}'
+                        ' • realisasi ${formatRupiah(request.realizedAmount)}'
+                        ' • kembalian ${formatRupiah(request.returnedAmount)}'
+                        ' • sisa belum beres ${formatRupiah(request.outstanding)}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
                   ],
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showSettleDialog(
+    BuildContext context,
+    FundRequest request,
+  ) async {
+    final TextEditingController realized = TextEditingController(
+      text:
+          request.realizedAmount == 0 ? '' : request.realizedAmount.toString(),
+    );
+    final TextEditingController returned = TextEditingController(
+      text:
+          request.returnedAmount == 0 ? '' : request.returnedAmount.toString(),
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Laporkan Realisasi & Kembalian'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                'Dicairkan ${formatRupiah(request.disbursedAmount)}. '
+                'Realisasi kosong berarti dihitung dari transaksi '
+                'terhubung. Realisasi + kembalian harus sama dengan '
+                'pencairan agar pengajuan selesai.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: realized,
+                keyboardType: TextInputType.number,
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.digitsOnly,
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Realisasi belanja (Rp)',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: returned,
+                keyboardType: TextInputType.number,
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.digitsOnly,
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Selisih dikembalikan (Rp)',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final bool ok = store.settleFundRequest(
+                request.id,
+                realizedAmount: realized.text.trim().isEmpty
+                    ? null
+                    : int.tryParse(realized.text),
+                returnedAmount: int.tryParse(returned.text) ?? 0,
+              );
+              Navigator.of(dialogContext).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ok
+                        ? 'Realisasi pengajuan tercatat.'
+                        : 'Realisasi + kembalian melebihi pencairan.',
+                  ),
+                ),
+              );
+            },
+            child: const Text('Simpan Realisasi'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rabCard(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Committee? committee = store.activeCommittee;
+    final List<RabItem> items = committee?.rabItems ?? <RabItem>[];
+    return HoverCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SectionTitle(
+            title: 'RAB per Item',
+            icon: Icons.list_alt_outlined,
+            trailing: FilledButton.icon(
+              onPressed:
+                  store.canEditFinance ? () => _showRabDialog(context) : null,
+              icon: const Icon(Icons.add),
+              label: const Text('Tambah Item RAB'),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Total RAB ${formatRupiah(committee?.rabTotal ?? 0)}. '
+            'Pagu divisi adalah ringkasannya; LPJ membandingkan '
+            'RAB dengan realisasi.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          if (items.isEmpty)
+            const EmptyState(
+              icon: Icons.list_alt_outlined,
+              message: 'Belum ada item RAB. Bendahara menambahkan '
+                  'rincian item per divisi.',
+            )
+          else
+            for (final RabItem rab in items)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(divisionIcon(rab.division)),
+                title: Text('${rab.division}: ${rab.item}'),
+                subtitle: Text(
+                  '${rab.quantity} ${rab.unit} × '
+                  '${formatRupiah(rab.unitPrice)}'
+                  '${rab.fundingSource.isEmpty ? '' : ' • ${rab.fundingSource}'}',
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      formatRupiah(rab.total),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    IconButton(
+                      tooltip: 'Hapus item RAB',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: store.canEditFinance
+                          ? () => store.deleteRabItem(rab.id)
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showRabDialog(BuildContext context) async {
+    final List<String> divisions = <String>{
+      for (final DivisionBudget b
+          in store.activeCommittee?.budgets ?? <DivisionBudget>[])
+        b.division,
+      'Umum',
+    }.toList();
+    String division = divisions.first;
+    final TextEditingController item = TextEditingController();
+    final TextEditingController qty = TextEditingController(text: '1');
+    final TextEditingController unit = TextEditingController(text: 'paket');
+    final TextEditingController price = TextEditingController();
+    final TextEditingController source = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setState) => AlertDialog(
+          title: const Text('Tambah Item RAB'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  DropdownButtonFormField<String>(
+                    initialValue: division,
+                    decoration: const InputDecoration(labelText: 'Divisi'),
+                    items: <DropdownMenuItem<String>>[
+                      for (final String d in divisions)
+                        DropdownMenuItem<String>(value: d, child: Text(d)),
+                    ],
+                    onChanged: (String? v) {
+                      if (v != null) setState(() => division = v);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: item,
+                    autofocus: true,
+                    decoration: const InputDecoration(labelText: 'Item'),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: TextField(
+                          controller: qty,
+                          keyboardType: TextInputType.number,
+                          decoration:
+                              const InputDecoration(labelText: 'Jumlah'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: unit,
+                          decoration:
+                              const InputDecoration(labelText: 'Satuan'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: price,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.digitsOnly,
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Harga satuan (Rp)',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: source,
+                    decoration: const InputDecoration(
+                      labelText: 'Sumber dana',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () {
+                store.addRabItem(
+                  division: division,
+                  item: item.text,
+                  quantity: int.tryParse(qty.text) ?? 1,
+                  unit: unit.text,
+                  unitPrice: int.tryParse(price.text) ?? 0,
+                  fundingSource: source.text,
+                );
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text('Simpan RAB'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _auditCard(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final List<FinanceAuditEntry> entries =
+        store.activeAuditLog.take(12).toList();
+    return HoverCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const SectionTitle(
+            title: 'Jejak Audit',
+            icon: Icons.fact_check_outlined,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Transaksi, pagu, pengajuan, ekspor, dan penutupan '
+            'tercatat dengan pelakunya. AI tidak mempunyai akses '
+            'keuangan sama sekali.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 10),
+          if (entries.isEmpty)
+            const EmptyState(
+              icon: Icons.fact_check_outlined,
+              message: 'Belum ada catatan audit acara ini.',
+            )
+          else
+            for (final FinanceAuditEntry e in entries)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text('${e.action} • ${e.result}'),
+                subtitle: Text(
+                  '${e.actor} • ${formatTanggalSingkat(e.at)}'
+                  '${e.detail.isEmpty ? '' : ' • ${e.detail}'}',
                 ),
               ),
         ],
@@ -1413,7 +1861,7 @@ class FinancePage extends StatelessWidget {
     BuildContext context,
     TransactionItem item,
   ) async {
-    final int index = store.transactions.indexOf(item);
+    final int index = store.activeTransactions.indexOf(item);
     final bool confirmed = await confirmDelete(
       context,
       title: 'Hapus transaksi?',

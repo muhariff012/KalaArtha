@@ -34,6 +34,11 @@ fn run() -> Result<(), String> {
         Some("proposals") => proposals(&store),
         Some("approve") => decide_cli(&store, &args, true),
         Some("reject") => decide_cli(&store, &args, false),
+        Some("sync-serve") => sync_serve(&args),
+        Some("gen-sync-token") => {
+            println!("{}", kalaartha_mcp::sync::generate_token());
+            Ok(())
+        }
         Some("appoint-treasurer") => appoint_treasurer(&store, &args),
         Some("set-finance-editor") => set_finance_editor(&store, &args),
         Some("help") | Some("--help") | Some("-h") => {
@@ -51,6 +56,8 @@ fn print_help() {
         "KalaArtha MCP Server\n\n\
          Pemakaian:\n\
          \x20 kalaartha-mcp serve\n\
+         \x20 kalaartha-mcp sync-serve [--port 8787]  (butuh KALAARTHA_SYNC_TOKEN)\n\
+         \x20 kalaartha-mcp gen-sync-token\n\
          \x20 kalaartha-mcp setup-password\n\
          \x20 kalaartha-mcp change-password\n\
          \x20 kalaartha-mcp reset-password\n\
@@ -120,7 +127,7 @@ fn handle_request(store: &Store, caller: &Caller, request: &Value) -> Option<Val
                 .and_then(Value::as_str)
                 .unwrap_or("2025-03-26"),
             "capabilities": {"tools": {"listChanged": false}},
-            "serverInfo": {"name":"kalaartha-mcp","version":"1.0.0"},
+            "serverInfo": {"name":"kalaartha-mcp","version":"1.1.0"},
             "instructions": "AI DILARANG mengakses keuangan: tidak ada tool keuangan. AI hanya mengusulkan jadwal, tugas, pembagian tim, dan struktur sebagai draft menunggu persetujuan Ketua/Koordinator. Keuangan murni diatur manusia Bendahara dengan password dari Ketua."
         })),
         "ping" => Ok(json!({})),
@@ -515,4 +522,21 @@ fn set_finance_editor(store: &Store, args: &[String]) -> Result<(), String> {
         if enabled { "menjadi" } else { "tidak lagi menjadi" }
     );
     Ok(())
+}
+
+
+fn sync_serve(args: &[String]) -> Result<(), String> {
+    let mut port: u16 = 8787;
+    let mut index = 0;
+    while index < args.len() {
+        if args[index] == "--port" {
+            port = args
+                .get(index + 1)
+                .and_then(|value| value.parse().ok())
+                .ok_or("--port membutuhkan nomor port yang valid")?;
+            index += 1;
+        }
+        index += 1;
+    }
+    kalaartha_mcp::sync::SyncServer::from_env()?.serve(port)
 }

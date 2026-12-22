@@ -1,6 +1,5 @@
 use crate::model::{
-    Caller, DivisionBudget, Member, Position, Proposal, ProposalStatus, Role, Schedule,
-    StoreData, Task, Transaction,
+    Caller, Member, Position, Proposal, ProposalStatus, Role, Schedule, StoreData, Task,
 };
 use crate::store::{now_unix, Store};
 use serde_json::{json, Value};
@@ -114,6 +113,70 @@ fn tool(name: &str, description: &str, input_schema: Value) -> Value {
     })
 }
 
+
+/// Kata kunci keuangan yang dilarang keras untuk AI, dalam nama tool
+/// maupun argumen. Keuangan hanya Bendahara/editor pilihan Bendahara
+/// lewat aplikasi/CLI manusia; AI tidak membaca, menulis, atau
+/// menyetujui keuangan dan tidak mengetahui password keuangan.
+const FINANCE_KEYWORDS: &[&str] = &[
+    "keuangan", "finance", "transaksi", "transaction", "anggaran",
+    "budget", "pagu", "bendahara", "treasurer", "saldo", "balance",
+    "pengeluaran", "pemasukan", "expense", "income", "kwitansi",
+    "receipt", "lpj", "pengajuan_dana", "fund_request", "dana",
+    "uang", "money", "payment", "pembayaran", "rekening", "invoice",
+    "password_keuangan", "finance_password", "setujui_dana",
+    "cairkan", "disburse",
+];
+
+fn contains_finance_keyword(text: &str) -> bool {
+    let normalized = text.to_lowercase().replace('-', "_").replace(' ', "_");
+    FINANCE_KEYWORDS
+        .iter()
+        .any(|keyword| normalized.contains(keyword))
+}
+
+fn arguments_touch_finance(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => map.iter().any(|(key, item)| {
+            // Nama jabatan (mis. "bendahara") pada struktur panitia
+            // bukan akses keuangan; yang dilarang adalah data/aksi
+            // keuangan.
+            let structural = matches!(
+                key.to_lowercase().as_str(),
+                "jabatan" | "role" | "peran" | "status_jabatan"
+            );
+            contains_finance_keyword(key)
+                || (!structural && arguments_touch_finance(item))
+        }),
+        Value::Array(items) => items.iter().any(arguments_touch_finance),
+        Value::String(text) => {
+            // Nilai string hanya diperiksa untuk istilah yang sangat
+            // spesifik agar judul tugas biasa tidak ikut tertolak.
+            let normalized = text.to_lowercase();
+            [
+                "transaksi", "keuangan", "saldo",
+                "pengajuan dana", "password keuangan",
+            ]
+            .iter()
+            .any(|keyword| normalized.contains(keyword))
+        }
+        _ => false,
+    }
+}
+
+/// Tolak keras setiap panggilan AI yang menyentuh keuangan, termasuk
+/// nama tool lama/variasi dan injeksi lewat argumen. Penolakan
+/// dicatat di audit log oleh `call_tool`.
+pub fn reject_finance_access(name: &str, args: &Value) -> Result<(), String> {
+    if contains_finance_keyword(name) || arguments_touch_finance(args) {
+        return Err(
+            "DITOLAK: AI dilarang keras mengakses keuangan KalaArtha.              Tidak ada tool keuangan untuk AI; keuangan hanya              Bendahara/editor pilihan Bendahara dengan password dari              Ketua. Percobaan ini dicatat di audit log."
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
 pub fn call_tool(
     store: &Store,
     caller: &Caller,
@@ -160,6 +223,7 @@ fn dispatch(
     if !args.is_object() {
         return Err("Argumen tool harus berupa objek JSON.".to_string());
     }
+    reject_finance_access(name, args)?;
     match name {
         "buat_struktur_panitia" => create_structure(data, caller, args),
         "buat_jadwal" => {
@@ -195,8 +259,7 @@ fn dispatch(
                     "id": member.id,
                     "nama_profil": member.name,
                     "status_jabatan": member.role.label(),
-                    "divisi": member.division,
-                    "editor_keuangan": member.finance_editor
+                    "divisi": member.division
                 })).collect::<Vec<_>>()
             }))
         }
@@ -274,11 +337,6 @@ fn integer(args: &Value, key: &str, min: i64, max: i64) -> Result<i64, String> {
     Ok(value)
 }
 
-fn boolean(args: &Value, key: &str) -> Result<bool, String> {
-    args.get(key)
-        .and_then(Value::as_bool)
-        .ok_or_else(|| format!("{key} wajib berupa boolean."))
-}
 
 pub fn validate_date(value: &str) -> Result<(i32, u32, u32), String> {
     let parts: Vec<&str> = value.split('-').collect();
@@ -310,19 +368,6 @@ pub fn validate_date(value: &str) -> Result<(i32, u32, u32), String> {
     Ok((year, month, day))
 }
 
-fn date_ordinal(value: &str) -> i64 {
-    let Ok((year, month, day)) = validate_date(value) else {
-        return 0;
-    };
-    // Algoritma hari dari tanggal sipil (Howard Hinnant).
-    let y = if month <= 2 { year - 1 } else { year } as i64;
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let mp = ((month + 9) % 12) as i64;
-    let doy = (153 * mp + 2) / 5 + day as i64 - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146097 + doe
-}
 
 fn slug(value: &str) -> String {
     let mut result = String::new();
@@ -1132,6 +1177,64 @@ mod tests {
             assert!(denied.is_err(), "panggilan {forbidden} harus ditolak");
         }
         assert_eq!(names.len(), 9);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn variasi_tool_dan_injeksi_argumen_keuangan_ditolak_dan_tercatat() {
+        let (store, dir) = test_store();
+        seed(&store);
+        // Variasi nama tool lama/baru, termasuk bahasa Inggris.
+        for forbidden in [
+            "lihat_saldo",
+            "setujui_pengajuan_dana",
+            "cairkan_dana",
+            "finance_summary",
+            "get-budget",
+            "baca password keuangan",
+            "export_lpj",
+            "hapus_transaksi",
+        ] {
+            let denied = call_tool(
+                &store,
+                &caller("alya", Role::Ketua),
+                forbidden,
+                &json!({}),
+            );
+            let error = denied.expect_err("tool keuangan harus ditolak");
+            assert!(error.contains("DITOLAK"), "{forbidden}: {error}");
+        }
+        // Injeksi keuangan lewat argumen tool yang sah.
+        for args in [
+            json!({"judul": "Rapat", "anggaran": 1000000}),
+            json!({"judul": "Catat transaksi konsumsi"}),
+            json!({"kind": "transaksi", "id": "t1"}),
+            json!({"judul": "Rapat", "detail": {"saldo": 5000}}),
+        ] {
+            let denied = call_tool(
+                &store,
+                &caller("alya", Role::Ketua),
+                "buat_tugas",
+                &args,
+            );
+            assert!(denied.is_err(), "injeksi {args} harus ditolak");
+        }
+        // daftar_anggota tidak membocorkan akses keuangan.
+        let members = call_tool(
+            &store,
+            &caller("alya", Role::Ketua),
+            "daftar_anggota",
+            &json!({}),
+        )
+        .unwrap();
+        assert!(
+            !members.to_string().contains("editor_keuangan"),
+            "AI tidak boleh tahu siapa editor keuangan"
+        );
+        // Semua penolakan tercatat di audit log.
+        let audit = fs::read_to_string(dir.join("audit.jsonl")).unwrap();
+        assert!(audit.contains("lihat_saldo"));
+        assert!(audit.contains("DITOLAK"));
         let _ = fs::remove_dir_all(dir);
     }
 }

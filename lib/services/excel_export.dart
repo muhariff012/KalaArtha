@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../committee.dart';
 import '../format.dart';
 import '../models.dart';
+import '../state.dart' show FinanceAuditEntry;
 
 /// Satu sheet Excel: baris pertama dianggap header.
 class ExcelSheet {
@@ -210,6 +211,7 @@ Uint8List buildFinanceWorkbook({
   required Committee committee,
   required List<TransactionItem> transactions,
   required List<FundRequest> fundRequests,
+  List<FinanceAuditEntry> auditLog = const <FinanceAuditEntry>[],
 }) {
   final int income = transactions
       .where((TransactionItem t) => t.isIncome)
@@ -225,6 +227,13 @@ Uint8List buildFinanceWorkbook({
     <Object?>['Total Pemasukan', income, formatRupiah(income)],
     <Object?>['Total Pengeluaran', expense, formatRupiah(expense)],
     <Object?>['Saldo', income - expense, formatRupiah(income - expense)],
+    <Object?>['Status Acara', committee.eventStatus.label, ''],
+    <Object?>['Peserta Hadir', committee.actualParticipants, ''],
+    <Object?>[
+      'Tindak Lanjut Sisa Dana',
+      committee.remainingFundDecision,
+      '',
+    ],
     <Object?>['', '', ''],
     <Object?>[
       'Divisi',
@@ -255,14 +264,20 @@ Uint8List buildFinanceWorkbook({
       name: 'Transaksi',
       rows: <List<Object?>>[
         <Object?>[
-          'Tanggal',
+          'Tanggal Kejadian',
           'Jenis',
           'Kategori',
           'Divisi',
           'Keterangan',
+          'Penerima/Sumber',
+          'Metode',
+          'No. Bukti',
+          'Berkas Bukti',
+          'Status Bukti',
           'Nominal (Rp)',
           'Nominal Terformat',
           'Dicatat Oleh',
+          'Diverifikasi Oleh',
         ],
         for (final TransactionItem t in sorted)
           <Object?>[
@@ -271,21 +286,83 @@ Uint8List buildFinanceWorkbook({
             t.category,
             t.division,
             t.title,
+            t.payee,
+            t.paymentMethod,
+            t.receiptNumber,
+            t.receiptName,
+            t.proofStatus.label,
             t.amount,
             formatRupiah(t.amount),
-            committee.treasurer?.profileName ?? 'Bendahara',
+            t.recordedBy.isEmpty
+                ? (committee.treasurer?.profileName ?? 'Bendahara')
+                : t.recordedBy,
+            t.verifiedBy,
           ],
       ],
     ),
     ExcelSheet(
       name: 'Anggaran Divisi',
       rows: <List<Object?>>[
-        <Object?>['Divisi', 'Pagu Anggaran (Rp)', 'Pagu Terformat'],
+        <Object?>[
+          'Divisi',
+          'Pagu Anggaran (Rp)',
+          'Realisasi Pengeluaran (Rp)',
+          'Sisa Pagu (Rp)',
+          'RAB Item (Rp)',
+        ],
         for (final DivisionBudget budget in committee.budgets)
           <Object?>[
             budget.division,
             budget.limitAmount,
-            formatRupiah(budget.limitAmount),
+            transactions
+                .where((TransactionItem t) =>
+                    !t.isIncome &&
+                    t.division.toLowerCase() == budget.division.toLowerCase())
+                .fold<int>(0, (int sum, TransactionItem t) => sum + t.amount),
+            budget.limitAmount -
+                transactions
+                    .where((TransactionItem t) =>
+                        !t.isIncome &&
+                        t.division.toLowerCase() ==
+                            budget.division.toLowerCase())
+                    .fold<int>(
+                        0, (int sum, TransactionItem t) => sum + t.amount),
+            committee.rabItems
+                .where((RabItem r) =>
+                    r.division.toLowerCase() == budget.division.toLowerCase())
+                .fold<int>(0, (int sum, RabItem r) => sum + r.total),
+          ],
+      ],
+    ),
+    ExcelSheet(
+      name: 'RAB vs Realisasi',
+      rows: <List<Object?>>[
+        <Object?>[
+          'Divisi',
+          'Item RAB',
+          'Jumlah',
+          'Satuan',
+          'Harga Satuan (Rp)',
+          'Total RAB (Rp)',
+          'Sumber Dana',
+          'Penanggung Jawab',
+          'Realisasi Divisi (Rp)',
+        ],
+        for (final RabItem rab in committee.rabItems)
+          <Object?>[
+            rab.division,
+            rab.item,
+            rab.quantity,
+            rab.unit,
+            rab.unitPrice,
+            rab.total,
+            rab.fundingSource,
+            rab.responsible,
+            transactions
+                .where((TransactionItem t) =>
+                    !t.isIncome &&
+                    t.division.toLowerCase() == rab.division.toLowerCase())
+                .fold<int>(0, (int sum, TransactionItem t) => sum + t.amount),
           ],
       ],
     ),
@@ -296,10 +373,18 @@ Uint8List buildFinanceWorkbook({
           'Tanggal',
           'Divisi',
           'Keperluan',
-          'Nominal (Rp)',
+          'Nominal Diajukan (Rp)',
           'Status',
           'Diajukan Oleh',
+          'Catatan Pengaju',
+          'Diperiksa Oleh',
           'Catatan Bendahara',
+          'Diputuskan Oleh',
+          'Catatan Ketua',
+          'Dicairkan (Rp)',
+          'Realisasi (Rp)',
+          'Kembalian (Rp)',
+          'Sisa Belum Beres (Rp)',
         ],
         for (final FundRequest request in fundRequests)
           <Object?>[
@@ -310,6 +395,56 @@ Uint8List buildFinanceWorkbook({
             request.status.label,
             request.requesterName,
             request.note,
+            request.reviewedBy,
+            request.reviewNote,
+            request.decidedBy,
+            request.decisionNote,
+            request.disbursedAmount,
+            request.realizedAmount,
+            request.returnedAmount,
+            request.outstanding,
+          ],
+      ],
+    ),
+    ExcelSheet(
+      name: 'Bukti & Verifikasi',
+      rows: <List<Object?>>[
+        <Object?>[
+          'Tanggal',
+          'Keterangan',
+          'Divisi',
+          'Nominal (Rp)',
+          'No. Bukti',
+          'Berkas Bukti',
+          'Status Bukti',
+          'Diverifikasi Oleh',
+        ],
+        for (final TransactionItem t in sorted.where(
+          (TransactionItem t) => !t.isIncome,
+        ))
+          <Object?>[
+            formatTanggalSingkat(t.date),
+            t.title,
+            t.division,
+            t.amount,
+            t.receiptNumber,
+            t.receiptName,
+            t.proofStatus.label,
+            t.verifiedBy,
+          ],
+      ],
+    ),
+    ExcelSheet(
+      name: 'Audit',
+      rows: <List<Object?>>[
+        <Object?>['Waktu', 'Pelaku', 'Aksi', 'Hasil', 'Detail'],
+        for (final FinanceAuditEntry entry in auditLog)
+          <Object?>[
+            entry.at.toIso8601String(),
+            entry.actor,
+            entry.action,
+            entry.result,
+            entry.detail,
           ],
       ],
     ),

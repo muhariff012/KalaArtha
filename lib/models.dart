@@ -54,18 +54,27 @@ class Team {
     required this.name,
     required this.color,
     List<String>? members,
-  }) : members = members ?? <String>[];
+    this.committeeId,
+    DateTime? updatedAt,
+  })  : members = members ?? <String>[],
+        updatedAt = updatedAt ?? DateTime.now();
 
   final String id;
   final String name;
   final Color color;
   final List<String> members;
 
+  /// Panitia pemilik tim (isolasi multi-acara); null untuk tim umum lama.
+  String? committeeId;
+  DateTime updatedAt;
+
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
         'name': name,
         'color': color.toARGB32(),
         'members': members,
+        'committeeId': committeeId,
+        'updatedAt': updatedAt.toIso8601String(),
       };
 
   factory Team.fromJson(Map<String, dynamic> json) => Team(
@@ -77,7 +86,28 @@ class Team {
               in (json['members'] as List<dynamic>? ?? <dynamic>[]))
             if (item is String) item,
         ],
+        committeeId: json['committeeId'] as String?,
+        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
       );
+}
+
+enum SessionStatus { belum, berlangsung, selesai, terlambat, dibatalkan }
+
+extension SessionStatusLabel on SessionStatus {
+  String get label {
+    switch (this) {
+      case SessionStatus.belum:
+        return 'Belum mulai';
+      case SessionStatus.berlangsung:
+        return 'Berlangsung';
+      case SessionStatus.selesai:
+        return 'Selesai';
+      case SessionStatus.terlambat:
+        return 'Terlambat';
+      case SessionStatus.dibatalkan:
+        return 'Dibatalkan';
+    }
+  }
 }
 
 class ScheduleItem {
@@ -86,26 +116,65 @@ class ScheduleItem {
     required this.title,
     required this.teamId,
     required this.date,
-    this.startHour = 9,
-    this.durationHours = 1,
+    int startHour = 9,
+    int? startMinute,
+    int durationHours = 1,
+    int? durationMinutes,
     this.method,
     this.committeeId,
-  });
+    this.division = '',
+    this.location = '',
+    this.pic = '',
+    this.speaker = '',
+    this.sessionStatus = SessionStatus.belum,
+    List<String>? changeHistory,
+    DateTime? updatedAt,
+  })  : startMinute = startMinute ?? startHour * 60,
+        durationMinutes = durationMinutes ?? durationHours * 60,
+        changeHistory = changeHistory ?? <String>[],
+        updatedAt = updatedAt ?? DateTime.now();
 
   final String id;
-  final String title;
-  final String teamId;
-  final DateTime date;
-  final int startHour;
-  final int durationHours;
+  String title;
+  String teamId;
+  DateTime date;
 
-  /// Nama metode manajemen proyek yang menghasilkan jadwal ini, bila ada.
-  final String? method;
+  /// Menit mulai dari tengah malam (presisi rundown hari-H).
+  int startMinute;
 
-  /// Panitia pemilik jadwal ini, bila berasal dari struktur panitia/AI.
-  final String? committeeId;
+  /// Durasi dalam menit.
+  int durationMinutes;
+  String? method;
+  String? committeeId;
+  String division;
+  String location;
 
-  DateTime get end => date.add(Duration(hours: durationHours));
+  /// Penanggung jawab sesi (PIC).
+  String pic;
+  String speaker;
+  SessionStatus sessionStatus;
+
+  /// Riwayat perubahan jadwal mendadak, terbaru di akhir.
+  final List<String> changeHistory;
+  DateTime updatedAt;
+
+  int get startHour => startMinute ~/ 60;
+  int get durationHours => (durationMinutes / 60).ceil();
+  String get startTimeLabel =>
+      '${(startMinute ~/ 60).toString().padLeft(2, '0')}.'
+      '${(startMinute % 60).toString().padLeft(2, '0')}';
+  String get endTimeLabel {
+    final int end = startMinute + durationMinutes;
+    return '${(end ~/ 60).toString().padLeft(2, '0')}.'
+        '${(end % 60).toString().padLeft(2, '0')}';
+  }
+
+  DateTime get startDateTime => DateTime(
+        date.year,
+        date.month,
+        date.day,
+      ).add(Duration(minutes: startMinute));
+  DateTime get end => startDateTime.add(Duration(minutes: durationMinutes));
 
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
@@ -113,9 +182,18 @@ class ScheduleItem {
         'teamId': teamId,
         'date': date.toIso8601String(),
         'startHour': startHour,
+        'startMinute': startMinute,
         'durationHours': durationHours,
+        'durationMinutes': durationMinutes,
         'method': method,
         'committeeId': committeeId,
+        'division': division,
+        'location': location,
+        'pic': pic,
+        'speaker': speaker,
+        'sessionStatus': sessionStatus.name,
+        'changeHistory': changeHistory,
+        'updatedAt': updatedAt.toIso8601String(),
       };
 
   factory ScheduleItem.fromJson(Map<String, dynamic> json) => ScheduleItem(
@@ -125,9 +203,25 @@ class ScheduleItem {
         date:
             DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
         startHour: json['startHour'] as int? ?? 9,
+        startMinute: json['startMinute'] as int?,
         durationHours: json['durationHours'] as int? ?? 1,
+        durationMinutes: json['durationMinutes'] as int?,
         method: json['method'] as String?,
         committeeId: json['committeeId'] as String?,
+        division: json['division'] as String? ?? '',
+        location: json['location'] as String? ?? '',
+        pic: json['pic'] as String? ?? '',
+        speaker: json['speaker'] as String? ?? '',
+        sessionStatus: SessionStatus.values.firstWhere(
+          (SessionStatus v) => v.name == json['sessionStatus'],
+          orElse: () => SessionStatus.belum,
+        ),
+        changeHistory: <String>[
+          for (final Object? item
+              in (json['changeHistory'] as List<dynamic>? ?? <dynamic>[]))
+            if (item is String) item,
+        ],
+        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
       );
 }
 
@@ -143,20 +237,28 @@ class TaskItem {
     this.method,
     this.committeeId,
     this.positionId,
-  });
+    this.division = '',
+    this.description = '',
+    this.completedAt,
+    DateTime? updatedAt,
+  }) : updatedAt = updatedAt ?? DateTime.now();
 
   final String id;
-  final String title;
-  final String teamId;
-  final String assignee;
-  final DateTime due;
-  final Priority priority;
+  String title;
+  String teamId;
+  String assignee;
+  DateTime due;
+  Priority priority;
   TaskStatus status;
-  final String? method;
+  String? method;
+  String division;
+  String description;
+  DateTime? completedAt;
+  DateTime updatedAt;
 
   /// Panitia & jabatan penanggung jawab tugas (pembagian tugas panitia).
-  final String? committeeId;
-  final String? positionId;
+  String? committeeId;
+  String? positionId;
 
   bool get isOverdue =>
       status != TaskStatus.done && due.isBefore(DateTime.now());
@@ -172,6 +274,10 @@ class TaskItem {
         'method': method,
         'committeeId': committeeId,
         'positionId': positionId,
+        'division': division,
+        'description': description,
+        'completedAt': completedAt?.toIso8601String(),
+        'updatedAt': updatedAt.toIso8601String(),
       };
 
   factory TaskItem.fromJson(Map<String, dynamic> json) => TaskItem(
@@ -191,7 +297,28 @@ class TaskItem {
         method: json['method'] as String?,
         committeeId: json['committeeId'] as String?,
         positionId: json['positionId'] as String?,
+        division: json['division'] as String? ?? '',
+        description: json['description'] as String? ?? '',
+        completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
+        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
       );
+}
+
+enum ProofStatus { belumAda, terlampir, perluPerbaikan, terverifikasi }
+
+extension ProofStatusLabel on ProofStatus {
+  String get label {
+    switch (this) {
+      case ProofStatus.belumAda:
+        return 'Bukti belum ada';
+      case ProofStatus.terlampir:
+        return 'Bukti terlampir';
+      case ProofStatus.perluPerbaikan:
+        return 'Bukti perlu perbaikan';
+      case ProofStatus.terverifikasi:
+        return 'Bukti terverifikasi';
+    }
+  }
 }
 
 class TransactionItem {
@@ -204,20 +331,53 @@ class TransactionItem {
     required this.date,
     this.committeeId,
     this.division = '',
+    this.payee = '',
+    this.paymentMethod = 'Tunai',
+    this.receiptNumber = '',
+    this.receiptName = '',
+    this.receiptBase64,
+    this.proofStatus = ProofStatus.belumAda,
+    this.recordedBy = '',
+    this.verifiedBy = '',
+    this.fundRequestId,
+    this.note = '',
   });
 
   final String id;
-  final String title;
-  final String category;
+  String title;
+  String category;
 
   /// Nominal dalam Rupiah (selalu positif; arah ditentukan [isIncome]).
-  final int amount;
-  final bool isIncome;
-  final DateTime date;
-  final String? committeeId;
+  int amount;
+  bool isIncome;
+
+  /// Tanggal kejadian transaksi (bukan sekadar tanggal pencatatan).
+  DateTime date;
+  String? committeeId;
 
   /// Divisi pemilik transaksi untuk anggaran per divisi.
-  final String division;
+  String division;
+
+  /// Penerima/vendor (pengeluaran) atau sumber dana (pemasukan).
+  String payee;
+  String paymentMethod;
+  String receiptNumber;
+
+  /// Nama berkas kwitansi/bukti yang dilampirkan.
+  String receiptName;
+
+  /// Isi berkas bukti (base64, dibatasi ukuran saat dilampirkan).
+  String? receiptBase64;
+  ProofStatus proofStatus;
+
+  /// Pencatat sebenarnya (bukan selalu Bendahara).
+  String recordedBy;
+  String verifiedBy;
+  String? fundRequestId;
+  String note;
+
+  bool get hasProof =>
+      receiptName.trim().isNotEmpty || (receiptBase64?.isNotEmpty ?? false);
 
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
@@ -228,6 +388,16 @@ class TransactionItem {
         'date': date.toIso8601String(),
         'committeeId': committeeId,
         'division': division,
+        'payee': payee,
+        'paymentMethod': paymentMethod,
+        'receiptNumber': receiptNumber,
+        'receiptName': receiptName,
+        'receiptBase64': receiptBase64,
+        'proofStatus': proofStatus.name,
+        'recordedBy': recordedBy,
+        'verifiedBy': verifiedBy,
+        'fundRequestId': fundRequestId,
+        'note': note,
       };
 
   factory TransactionItem.fromJson(Map<String, dynamic> json) =>
@@ -241,6 +411,19 @@ class TransactionItem {
             DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
         committeeId: json['committeeId'] as String?,
         division: json['division'] as String? ?? '',
+        payee: json['payee'] as String? ?? '',
+        paymentMethod: json['paymentMethod'] as String? ?? 'Tunai',
+        receiptNumber: json['receiptNumber'] as String? ?? '',
+        receiptName: json['receiptName'] as String? ?? '',
+        receiptBase64: json['receiptBase64'] as String?,
+        proofStatus: ProofStatus.values.firstWhere(
+          (ProofStatus v) => v.name == json['proofStatus'],
+          orElse: () => ProofStatus.belumAda,
+        ),
+        recordedBy: json['recordedBy'] as String? ?? '',
+        verifiedBy: json['verifiedBy'] as String? ?? '',
+        fundRequestId: json['fundRequestId'] as String?,
+        note: json['note'] as String? ?? '',
       );
 }
 
@@ -252,6 +435,7 @@ class AppNotification {
     required this.date,
     required this.kind,
     this.read = false,
+    this.committeeId,
   });
 
   final String id;
@@ -260,6 +444,7 @@ class AppNotification {
   final DateTime date;
   final NotifKind kind;
   bool read;
+  String? committeeId;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
@@ -268,6 +453,7 @@ class AppNotification {
         'date': date.toIso8601String(),
         'kind': kind.name,
         'read': read,
+        'committeeId': committeeId,
       };
 
   factory AppNotification.fromJson(Map<String, dynamic> json) =>
@@ -282,6 +468,7 @@ class AppNotification {
           orElse: () => NotifKind.sistem,
         ),
         read: json['read'] as bool? ?? false,
+        committeeId: json['committeeId'] as String?,
       );
 
   IconData get icon {
@@ -368,8 +555,12 @@ class AiProposal {
     required this.date,
     required this.teamId,
     this.priority = Priority.sedang,
-    this.startHour = 9,
-    this.durationHours = 1,
+    int startHour = 9,
+    int? startMinute,
+    int durationHours = 1,
+    int? durationMinutes,
+    this.location = '',
+    this.pic = '',
     this.committeeId,
     this.positionId,
     this.source = 'AI',
@@ -377,28 +568,36 @@ class AiProposal {
     DateTime? createdAt,
     this.decidedBy,
     this.decidedAt,
-  }) : createdAt = createdAt ?? DateTime.now();
+  })  : startMinute = startMinute ?? startHour * 60,
+        durationMinutes = durationMinutes ?? durationHours * 60,
+        createdAt = createdAt ?? DateTime.now();
 
   final String id;
 
   /// 'tugas' atau 'jadwal'.
   final String kind;
-  final String title;
+  String title;
   String division;
 
   /// Penanggung jawab draft (nama orang/jabatan), dapat digeser
   /// ketua divisi sebelum disetujui.
   String assignee;
-  final DateTime date;
+  DateTime date;
   final String teamId;
-  final Priority priority;
-  final int startHour;
-  final int durationHours;
+  Priority priority;
+  int startMinute;
+  int durationMinutes;
+  String location;
+  String pic;
   final String? committeeId;
+
+  int get startHour => startMinute ~/ 60;
+  int get durationHours => (durationMinutes / 60).ceil();
   String? positionId;
   final String source;
   AiProposalStatus status;
   final DateTime createdAt;
+  DateTime get updatedAt => createdAt;
   String? decidedBy;
   DateTime? decidedAt;
 
@@ -415,7 +614,11 @@ class AiProposal {
         'teamId': teamId,
         'priority': priority.name,
         'startHour': startHour,
+        'startMinute': startMinute,
         'durationHours': durationHours,
+        'durationMinutes': durationMinutes,
+        'location': location,
+        'pic': pic,
         'committeeId': committeeId,
         'positionId': positionId,
         'source': source,
@@ -439,7 +642,11 @@ class AiProposal {
           orElse: () => Priority.sedang,
         ),
         startHour: json['startHour'] as int? ?? 9,
+        startMinute: json['startMinute'] as int?,
         durationHours: json['durationHours'] as int? ?? 1,
+        durationMinutes: json['durationMinutes'] as int?,
+        location: json['location'] as String? ?? '',
+        pic: json['pic'] as String? ?? '',
         committeeId: json['committeeId'] as String?,
         positionId: json['positionId'] as String?,
         source: json['source'] as String? ?? 'AI',

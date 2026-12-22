@@ -12,6 +12,7 @@ fn run_server(
     let mut child = Command::new(env!("CARGO_BIN_EXE_kalaartha-mcp"))
         .arg("serve")
         .env("KALAARTHA_MCP_DATA_DIR", data_dir)
+        .env("KALAARTHA_MCP_ALLOW_NO_TOKEN", "1")
         .env("KALAARTHA_CALLER_ID", caller_id)
         .env("KALAARTHA_CALLER_NAME", caller_id)
         .env("KALAARTHA_CALLER_ROLE", caller_role)

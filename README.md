@@ -128,14 +128,32 @@ Keuangan adalah bagian paling dilindungi di KalaArtha:
 - Ganti password dilakukan Ketua dengan password lama (alert yang sama);
   reset password lupa dilakukan Ketua dengan konfirmasi.
 - Fitur keuangan: anggaran per divisi beserta sisa pagu dan peringatan,
-  pemasukan dan pengeluaran berkategori, pengajuan dana divisi
-  (divisi mengajukan → Bendahara memeriksa → Ketua menyetujui), ringkasan
-  arus kas, dan laporan untuk LPJ. Anggota biasa hanya melihat ringkasan.
+  RAB per item, pemasukan dan pengeluaran berkategori panitia dengan
+  divisi, tanggal kejadian, penerima/vendor, metode pembayaran, nomor
+  bukti, dan lampiran kwitansi (pdf/gambar maks 2 MB) beserta status
+  verifikasi bukti. Pengajuan dana berlanjut sampai tuntas: divisi
+  mengajukan → Bendahara memeriksa → Ketua menyetujui → Bendahara
+  mencairkan uang muka → realisasi terhubung transaksi → selisih
+  dikembalikan. Jejak audit mencatat transaksi, pagu, pengajuan,
+  ekspor, dan penutupan beserta pelakunya; kolom "Dicatat Oleh" akurat.
+- **Unduh LPJ**: dokumen Laporan Pertanggungjawaban siap cetak
+  (HTML, buka di browser lalu Cetak untuk PDF) berisi narasi, peserta,
+  struktur, rundown, RAB vs realisasi per divisi/item, transaksi,
+  pengajuan dana, sisa dana, evaluasi, serah terima, lampiran bukti,
+  dan pengesahan Ketua–Bendahara–Pembina.
 - **Unduh Excel**: Bendahara/editor yang sedang membuka kunci keuangan
   dapat mengunduh laporan .xlsx (Ringkasan, Transaksi, Anggaran Divisi,
-  Pengajuan Dana). Struktur organisasi dapat diunduh dari menu Panitia
-  lewat tombol **Unduh Struktur** (pilih format Excel atau gambar PNG
-  pohon), tanpa data keuangan/password.
+  RAB vs Realisasi, Pengajuan Dana, Bukti & Verifikasi, Audit).
+  Struktur organisasi dapat diunduh dari menu Panitia lewat tombol
+  **Unduh Struktur** (pilih format Excel atau gambar PNG pohon), tanpa
+  data keuangan/password.
+- **Siklus acara**: status Persiapan → Berjalan → Selesai → Pelaporan
+  LPJ → Ditutup. Acara yang ditutup terkunci read-only (LPJ tetap
+  dapat diunduh; Ketua dapat membuka kembali untuk revisi resmi dan
+  itu tercatat di audit). Data tiap acara terisolasi (saldo, transaksi,
+  jadwal, tugas, progres tidak tercampur; data contoh terpisah), dan
+  satu acara dapat di-backup/restore sebagai berkas JSON tanpa
+  password keuangan.
 - Bila Bendahara diganti, Bendahara lama turun menjadi Anggota, daftar
   editor dikosongkan, dan Bendahara baru memilih editornya sendiri.
 
@@ -176,6 +194,28 @@ Keamanannya dirancang sejak awal:
 
 Panduan lengkapnya ada di [docs/MCP.md](docs/MCP.md).
 
+### Real-Time lewat server Anda sendiri & Pengaturan MCP/AI
+
+Di **Pengaturan → Integrasi Real-Time / Database API** Anda memilih
+mode **Lokal** atau **Real-Time**. Untuk real-time, deploy server
+pendamping Rust yang disertakan (`kalaartha-mcp sync-serve`), buat
+token dengan `kalaartha-mcp gen-sync-token`, lalu salin URL + token
+ke Pengaturan, tekan **Tes Koneksi**, dan data acara tersinkron
+antar-perangkat (antrean offline tersinkron saat online lagi; tugas/
+jadwal last-write-wins; keuangan tidak pernah ditimpa diam-diam;
+password keuangan tidak pernah ikut sinkron). Token hanya tersimpan
+lokal, tampil tersamar, dan tidak masuk ekspor/backup/log.
+
+Di **Pengaturan → MCP / AI** Anda mengatur aktif/nonaktif AI, alamat
+server MCP, token, tes koneksi, dan izin per domain (jadwal, tugas,
+struktur/pembagian tim). Izin keuangan untuk AI **terkunci permanen**
+dan tidak dapat diaktifkan siapa pun: tidak ada tool MCP keuangan,
+server menolak keras panggilan keuangan apa pun (termasuk nama tool
+lama/variasi dan injeksi argumen) dan mencatat percobaannya di audit.
+
+Panduan deploy dan kontrak API:
+[docs/integrasi-realtime-mcp.md](docs/integrasi-realtime-mcp.md).
+
 ### Pengingat Telegram & Discord
 
 - Pengingat jadwal dan tenggat dapat dikirim ke **Telegram** dan **Discord**
@@ -189,7 +229,7 @@ Panduan lengkapnya ada di [docs/MCP.md](docs/MCP.md).
 - **Profil**: ganti nama tampilan dan foto; nama profil inilah yang tampil
   di daftar anggota grup.
 - **Pengaturan**: tema terang/gelap/sistem, warna aksen bernama, indikator
-  status online, dan Mode Lokal.
+  status online, integrasi Real-Time/Database API, dan MCP/AI.
 - **Bantuan**: halaman FAQ dan glosarium istilah panitia serta teori
   manajemen proyek di dalam aplikasi.
 - Penghapusan data selalu memakai dialog konfirmasi dan tombol **Urungkan**.
@@ -352,7 +392,12 @@ backup, dan keamanan jaringan ada di
 
 Fork/unggah proyek ini ke GitHub Anda, buka tab **Actions**, pilih
 **Build KalaArtha Windows (.exe)**, klik **Run workflow**, lalu unduh
-artifact **KalaArtha-Windows**. Detailnya ada di
+artifact **KalaArtha-Setup**: satu file installer `KalaArtha-Setup.exe`
+(klik, install per-user tanpa admin, selesai; ada shortcut Desktop/Start
+Menu dan uninstaller). Artifact **KalaArtha-Windows** (zip folder Release)
+tetap tersedia untuk yang mau menjalankan tanpa install. Installer belum
+ditandatangani (code signing), jadi Windows SmartScreen mungkin tampil —
+klik **More info → Run anyway** bila percaya sumbernya. Detailnya ada di
 [docs/PANDUAN-PUBLISH-GITHUB.md](docs/PANDUAN-PUBLISH-GITHUB.md) dan
 [docs/PANDUAN-BUILD-EXE.md](docs/PANDUAN-BUILD-EXE.md).
 

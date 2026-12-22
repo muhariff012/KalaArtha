@@ -11,6 +11,8 @@ import 'package:kalaartha/services/connectivity_service.dart';
 import 'package:kalaartha/services/reminder_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'services/sync_service.dart';
+
 enum JoinGroupStatus { joined, alreadyMember, invalidCode, nameRequired }
 
 /// Hasil mencoba bergabung ke grup dengan kode invite.
@@ -35,30 +37,42 @@ class JoinGroupResult {
 /// Catatan audit aksi keuangan dan percobaan buka kunci.
 class FinanceAuditEntry {
   FinanceAuditEntry({
+    String? id,
     required this.at,
     required this.actor,
     required this.action,
     required this.result,
-  });
+    this.committeeId,
+    this.detail = '',
+  }) : id = id ?? 'audit-${at.microsecondsSinceEpoch}-${action.hashCode}';
+
+  final String id;
 
   final DateTime at;
   final String actor;
   final String action;
   final String result;
+  final String? committeeId;
+  final String detail;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'at': at.toIso8601String(),
         'actor': actor,
         'action': action,
         'result': result,
+        'committeeId': committeeId,
+        'detail': detail,
       };
 
   factory FinanceAuditEntry.fromJson(Map<String, dynamic> json) =>
       FinanceAuditEntry(
+        id: json['id'] as String?,
         at: DateTime.tryParse(json['at'] as String? ?? '') ?? DateTime.now(),
         actor: json['actor'] as String? ?? 'Pengguna',
         action: json['action'] as String? ?? '',
         result: json['result'] as String? ?? '',
+        committeeId: json['committeeId'] as String?,
+        detail: json['detail'] as String? ?? '',
       );
 }
 
@@ -131,6 +145,7 @@ class AppStore extends ChangeNotifier {
   static const String _kAccent = 'accent_color';
   static const String _kNotifications = 'notifications_enabled';
   static const String _kGroupState = 'group_state_v1';
+  static const String _kIntegration = 'integration_settings_v1';
   bool _groupPersistenceReady = false;
 
   /// True setelah preferensi selesai dimuat (atau gagal dimuat).
@@ -165,6 +180,7 @@ class AppStore extends ChangeNotifier {
       if (profileName.isNotEmpty && currentUserName.isEmpty) {
         currentUserName = profileName;
       }
+      _restoreIntegrationSettings(prefs.getString(_kIntegration));
       _restoreGroupState(prefs.getString(_kGroupState));
     } on Object {
       // Preferensi tidak tersedia (mis. platform tanpa plugin):
@@ -248,11 +264,7 @@ class AppStore extends ChangeNotifier {
     }
 
     restoreList<Team>('teams', teams, Team.fromJson);
-    restoreList<ScheduleItem>(
-      'schedules',
-      schedules,
-      ScheduleItem.fromJson,
-    );
+    restoreList<ScheduleItem>('schedules', schedules, ScheduleItem.fromJson);
     restoreList<TaskItem>('tasks', tasks, TaskItem.fromJson);
     restoreList<TransactionItem>(
       'transactions',
@@ -293,6 +305,7 @@ class AppStore extends ChangeNotifier {
     _persist(
       (SharedPreferences prefs) => prefs.setString(_kGroupState, encoded),
     );
+    _queueSync();
   }
 
   /// Selesaikan onboarding menuju halaman login lokal.
@@ -314,10 +327,7 @@ class AppStore extends ChangeNotifier {
   /// Selesaikan onboarding: cukup nama + peran, tanpa login/password,
   /// langsung masuk mode lokal. Bila sudah login (dibuka lagi dari
   /// Pengaturan), nama/peran diterapkan ke sesi yang berjalan.
-  void completeOnboarding({
-    required String name,
-    required CommitteeRole role,
-  }) {
+  void completeOnboarding({required String name, required CommitteeRole role}) {
     onboardingDone = true;
     onboardingRequested = false;
     _persist(
@@ -357,8 +367,9 @@ class AppStore extends ChangeNotifier {
       final Position? acting = actingPosition;
       if (localMode && acting != null) acting.personName = profileName;
       for (final Committee committee in committees) {
-        final GroupMember? member =
-            committee.memberById(currentMemberIds[committee.id]);
+        final GroupMember? member = committee.memberById(
+          currentMemberIds[committee.id],
+        );
         if (member != null) {
           member.profileName = profileName;
           final Position? position = committee.positionById(member.positionId);
@@ -373,9 +384,7 @@ class AppStore extends ChangeNotifier {
     }
     if (clearPhoto) {
       profilePhotoBase64 = null;
-      _persist(
-        (SharedPreferences prefs) => prefs.remove(_kProfilePhoto),
-      );
+      _persist((SharedPreferences prefs) => prefs.remove(_kProfilePhoto));
     } else if (photoBase64 != null) {
       profilePhotoBase64 = photoBase64;
       _persist(
@@ -488,6 +497,285 @@ class AppStore extends ChangeNotifier {
   Color accent = const Color(0xFF2563EB);
   bool notificationsEnabled = true;
 
+  // --- Integrasi Real-Time/Database API & MCP/AI (Pengaturan) ---
+  /// 'lokal' atau 'realtime'.
+  String syncMode = 'lokal';
+  String syncUrl = '';
+  String syncToken = '';
+  String syncStatus = 'Mode lokal';
+  DateTime? syncLastAt;
+  bool syncPending = false;
+  bool syncBusy = false;
+  final Map<String, int> _syncRevisions = <String, int>{};
+  Timer? _syncDebounce;
+
+  bool mcpEnabled = true;
+  String mcpAddress = '';
+  String mcpToken = '';
+  String mcpStatus = 'Belum dites';
+  bool aiAllowSchedule = true;
+  bool aiAllowTask = true;
+  bool aiAllowStructure = true;
+
+  /// Izin keuangan untuk AI terkunci permanen: tidak ada pengaturan,
+  /// peran, atau token yang dapat mengaktifkannya.
+  static const bool aiFinanceAllowed = false;
+
+  bool get realtimeEnabled =>
+      syncMode == 'realtime' && syncUrl.trim().isNotEmpty;
+
+  String get maskedSyncToken => _maskToken(syncToken);
+  String get maskedMcpToken => _maskToken(mcpToken);
+
+  static String _maskToken(String token) {
+    if (token.isEmpty) return 'belum diisi';
+    if (token.length <= 6) return '••••••';
+    return '${token.substring(0, 3)}••••${token.substring(token.length - 3)}';
+  }
+
+  void _restoreIntegrationSettings(String? encoded) {
+    if (encoded == null || encoded.isEmpty) return;
+    try {
+      final Map<String, dynamic> json =
+          jsonDecode(encoded) as Map<String, dynamic>;
+      syncMode = json['syncMode'] as String? ?? 'lokal';
+      syncUrl = json['syncUrl'] as String? ?? '';
+      syncToken = json['syncToken'] as String? ?? '';
+      mcpEnabled = json['mcpEnabled'] as bool? ?? true;
+      mcpAddress = json['mcpAddress'] as String? ?? '';
+      mcpToken = json['mcpToken'] as String? ?? '';
+      aiAllowSchedule = json['aiAllowSchedule'] as bool? ?? true;
+      aiAllowTask = json['aiAllowTask'] as bool? ?? true;
+      aiAllowStructure = json['aiAllowStructure'] as bool? ?? true;
+      final Map<String, dynamic> revisions =
+          json['syncRevisions'] as Map<String, dynamic>? ?? <String, dynamic>{};
+      revisions.forEach((String k, dynamic v) {
+        if (v is num) _syncRevisions[k] = v.toInt();
+      });
+      syncStatus = realtimeEnabled
+          ? 'Real-time aktif, belum sinkron sesi ini'
+          : 'Mode lokal';
+    } on Object {
+      // Pengaturan integrasi rusak: kembali ke mode lokal aman.
+    }
+  }
+
+  void _persistIntegrationSettings() {
+    final String encoded = jsonEncode(<String, Object?>{
+      'syncMode': syncMode,
+      'syncUrl': syncUrl,
+      'syncToken': syncToken,
+      'mcpEnabled': mcpEnabled,
+      'mcpAddress': mcpAddress,
+      'mcpToken': mcpToken,
+      'aiAllowSchedule': aiAllowSchedule,
+      'aiAllowTask': aiAllowTask,
+      'aiAllowStructure': aiAllowStructure,
+      'syncRevisions': _syncRevisions,
+    });
+    _persist(
+      (SharedPreferences prefs) => prefs.setString(_kIntegration, encoded),
+    );
+  }
+
+  void updateIntegrationSettings({
+    String? syncMode,
+    String? syncUrl,
+    String? syncToken,
+    bool? mcpEnabled,
+    String? mcpAddress,
+    String? mcpToken,
+    bool? aiAllowSchedule,
+    bool? aiAllowTask,
+    bool? aiAllowStructure,
+  }) {
+    if (syncMode != null) this.syncMode = syncMode;
+    if (syncUrl != null) this.syncUrl = syncUrl.trim();
+    if (syncToken != null && syncToken.isNotEmpty) {
+      this.syncToken = syncToken.trim();
+    }
+    if (mcpEnabled != null) this.mcpEnabled = mcpEnabled;
+    if (mcpAddress != null) this.mcpAddress = mcpAddress.trim();
+    if (mcpToken != null && mcpToken.isNotEmpty) {
+      this.mcpToken = mcpToken.trim();
+    }
+    if (aiAllowSchedule != null) this.aiAllowSchedule = aiAllowSchedule;
+    if (aiAllowTask != null) this.aiAllowTask = aiAllowTask;
+    if (aiAllowStructure != null) {
+      this.aiAllowStructure = aiAllowStructure;
+    }
+    syncStatus = realtimeEnabled
+        ? (syncPending ? 'Ada perubahan menunggu sinkron' : 'Real-time aktif')
+        : 'Mode lokal';
+    _persistIntegrationSettings();
+    notifyListeners();
+  }
+
+  SyncApiClient get _syncClient =>
+      SyncApiClient(baseUrl: syncUrl, token: syncToken);
+
+  Future<String> testSyncConnection() async {
+    if (syncUrl.trim().isEmpty) {
+      syncStatus = 'Isi URL server dulu';
+      notifyListeners();
+      return syncStatus;
+    }
+    syncBusy = true;
+    notifyListeners();
+    try {
+      final Map<String, dynamic> health = await _syncClient.health();
+      syncStatus = 'Terhubung ke ${health['service'] ?? 'server'} '
+          'v${health['version'] ?? '?'}';
+    } on Object catch (error) {
+      syncStatus = 'Tidak terhubung: $error';
+    }
+    syncBusy = false;
+    notifyListeners();
+    return syncStatus;
+  }
+
+  /// Sinkronkan acara aktif dengan server pendamping.
+  ///
+  /// Alur: ambil keadaan server, gabungkan (tugas/jadwal
+  /// last-write-wins; keuangan tidak pernah ditimpa diam-diam),
+  /// lalu kirim hasil gabungan. Gagal jaringan = perubahan tetap
+  /// di antrean offline ([syncPending]) dan dicoba lagi otomatis
+  /// saat perubahan berikutnya atau tombol Sinkronkan Sekarang.
+  Future<String> syncNow() async {
+    final Committee? committee = activeCommittee;
+    if (!realtimeEnabled) {
+      syncStatus = 'Mode lokal: sinkronisasi nonaktif';
+      notifyListeners();
+      return syncStatus;
+    }
+    if (committee == null || committee.isSample) {
+      syncStatus = 'Pilih acara nyata dulu untuk sinkronisasi';
+      notifyListeners();
+      return syncStatus;
+    }
+    if (syncBusy) return syncStatus;
+    syncBusy = true;
+    syncStatus = 'Menyinkronkan...';
+    notifyListeners();
+    try {
+      final String? localEncoded = exportEventBackup();
+      if (localEncoded == null) {
+        throw const SyncException('Tidak ada acara aktif.');
+      }
+      Map<String, dynamic> local =
+          jsonDecode(localEncoded) as Map<String, dynamic>;
+      final RemoteEventState? remote =
+          await _syncClient.fetchState(committee.id);
+      int baseRevision = remote?.revision ?? 0;
+      if (remote != null) {
+        final MergeResult merged = mergeEventStates(local, remote.state);
+        if (merged.financeConflicts > 0) {
+          syncStatus = 'Konflik keuangan (${merged.financeConflicts} data): '
+              'tidak ditimpa otomatis. Samakan manual bersama '
+              'bendahara, lalu sinkronkan lagi.';
+          syncPending = true;
+          syncBusy = false;
+          notifyListeners();
+          return syncStatus;
+        }
+        local = merged.state;
+        _applySyncedState(local, committee.id);
+      }
+      final int revision = await _syncClient.pushState(
+        committee.id,
+        baseRevision: baseRevision,
+        state: local,
+        clientId: currentUserName.isEmpty ? 'perangkat' : currentUserName,
+      );
+      _syncRevisions[committee.id] = revision;
+      syncPending = false;
+      syncLastAt = DateTime.now();
+      syncStatus = 'Tersinkron (revisi $revision)';
+      _persistIntegrationSettings();
+      _persistGroupState();
+    } on SyncConflictException {
+      syncStatus = 'Server berubah saat sinkron; coba lagi.';
+      syncPending = true;
+    } on Object catch (error) {
+      syncStatus = 'Offline/gagal: perubahan di antrean. $error';
+      syncPending = true;
+    }
+    syncBusy = false;
+    notifyListeners();
+    return syncStatus;
+  }
+
+  void _applySyncedState(Map<String, dynamic> state, String committeeId) {
+    List<Map<String, dynamic>> rows(String key) =>
+        (state[key] as List<dynamic>? ?? <dynamic>[])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+    final Map<String, dynamic> committeeJson =
+        state['committee'] as Map<String, dynamic>? ?? <String, dynamic>{};
+    final Committee merged = Committee.fromJson(committeeJson);
+    // Password keuangan perangkat ini dipertahankan; tidak pernah
+    // datang dari server.
+    final Committee? current = activeCommittee;
+    if (current != null) {
+      merged.financePasswordSalt = current.financePasswordSalt;
+      merged.financePasswordHash = current.financePasswordHash;
+      merged.financePasswordIterations = current.financePasswordIterations;
+    }
+    final int index =
+        committees.indexWhere((Committee c) => c.id == committeeId);
+    if (index >= 0) committees[index] = merged;
+    void replace<T>(
+      List<T> target,
+      String key,
+      T Function(Map<String, dynamic>) fromJson,
+      String? Function(T) owner,
+    ) {
+      target.removeWhere((T item) => owner(item) == committeeId);
+      target.addAll(rows(key).map(fromJson));
+    }
+
+    replace<Team>(teams, 'teams', Team.fromJson, (Team t) => t.committeeId);
+    replace<ScheduleItem>(
+      schedules,
+      'schedules',
+      ScheduleItem.fromJson,
+      (ScheduleItem e) => e.committeeId,
+    );
+    replace<TaskItem>(
+      tasks,
+      'tasks',
+      TaskItem.fromJson,
+      (TaskItem e) => e.committeeId,
+    );
+    replace<TransactionItem>(
+      transactions,
+      'transactions',
+      TransactionItem.fromJson,
+      (TransactionItem e) => e.committeeId,
+    );
+    replace<AiProposal>(
+      aiProposals,
+      'aiProposals',
+      AiProposal.fromJson,
+      (AiProposal e) => e.committeeId,
+    );
+    financeAuditLog.removeWhere(
+      (FinanceAuditEntry e) => e.committeeId == committeeId,
+    );
+    financeAuditLog.addAll(
+      rows('auditLog').map(FinanceAuditEntry.fromJson),
+    );
+  }
+
+  void _queueSync() {
+    if (!realtimeEnabled) return;
+    syncPending = true;
+    _syncDebounce?.cancel();
+    _syncDebounce = Timer(const Duration(seconds: 5), () {
+      unawaited(syncNow());
+    });
+  }
+
   int _seq = 0;
   String _nextId(String prefix) => '$prefix-${++_seq}';
 
@@ -526,9 +814,45 @@ class AppStore extends ChangeNotifier {
 
   String teamName(String id) => teamById(id)?.name ?? 'Tanpa Tim';
 
+  // Isolasi multi-acara: tampilan & ringkasan hanya data panitia aktif.
+  // Data contoh bertanda panitia contoh, jadi tidak mencemari acara nyata.
+  bool _inActive(String? committeeId) => activeCommittee == null
+      ? committeeId == null
+      : committeeId == activeCommittee!.id;
+
+  List<Team> get activeTeams =>
+      teams.where((Team t) => _inActive(t.committeeId)).toList();
+  List<ScheduleItem> get activeSchedules =>
+      schedules.where((ScheduleItem e) => _inActive(e.committeeId)).toList();
+  List<TaskItem> get activeTasks =>
+      tasks.where((TaskItem e) => _inActive(e.committeeId)).toList();
+  List<TransactionItem> get activeTransactions => transactions
+      .where((TransactionItem e) => _inActive(e.committeeId))
+      .toList();
+  List<AppNotification> get activeNotifications => notifications
+      .where((AppNotification e) => _inActive(e.committeeId))
+      .toList();
+  List<AiProposal> get activeAiProposals =>
+      aiProposals.where((AiProposal e) => _inActive(e.committeeId)).toList();
+  List<FinanceAuditEntry> get activeAuditLog => financeAuditLog
+      .where((FinanceAuditEntry e) => _inActive(e.committeeId))
+      .toList();
+
+  /// Nama pelaku sebenarnya untuk audit & kolom Dicatat Oleh.
+  String get actorName => currentUserName.trim().isNotEmpty
+      ? currentUserName.trim()
+      : (actingPosition?.personName ?? 'Pengguna');
+
+  /// Acara yang sudah ditutup terkunci read-only.
+  bool get activeEventLocked => activeCommittee?.isClosed ?? false;
+
+  String get eventLockedReason =>
+      'Acara sudah ditutup dan datanya terkunci. Ketua dapat membuka '
+      'kembali dari kartu Penutupan Acara bila ada revisi resmi.';
+
   int get balance {
     int total = 0;
-    for (final TransactionItem t in transactions) {
+    for (final TransactionItem t in activeTransactions) {
       total += t.isIncome ? t.amount : -t.amount;
     }
     return total;
@@ -539,7 +863,7 @@ class AppStore extends ChangeNotifier {
 
   int _sumMonth(DateTime month, bool income) {
     int total = 0;
-    for (final TransactionItem t in transactions) {
+    for (final TransactionItem t in activeTransactions) {
       if (t.isIncome == income &&
           t.date.year == month.year &&
           t.date.month == month.month) {
@@ -567,15 +891,13 @@ class AppStore extends ChangeNotifier {
   /// Total pengeluaran per kategori, urut terbesar.
   List<({String category, int total})> get expenseByCategory {
     final Map<String, int> map = <String, int>{};
-    for (final TransactionItem t in transactions) {
+    for (final TransactionItem t in activeTransactions) {
       if (!t.isIncome) {
         map[t.category] = (map[t.category] ?? 0) + t.amount;
       }
     }
     final List<({String category, int total})> result = map.entries
-        .map(
-          (MapEntry<String, int> e) => (category: e.key, total: e.value),
-        )
+        .map((MapEntry<String, int> e) => (category: e.key, total: e.value))
         .toList()
       ..sort((a, b) => b.total.compareTo(a.total));
     return result;
@@ -583,7 +905,7 @@ class AppStore extends ChangeNotifier {
 
   List<ScheduleItem> get todaySchedules {
     final DateTime now = DateTime.now();
-    final List<ScheduleItem> result = schedules
+    final List<ScheduleItem> result = activeSchedules
         .where((ScheduleItem s) => isSameDay(s.date, now))
         .toList()
       ..sort((a, b) => a.startHour.compareTo(b.startHour));
@@ -593,16 +915,16 @@ class AppStore extends ChangeNotifier {
   List<ScheduleItem> get upcomingSchedules {
     final DateTime now = DateTime.now();
     final DateTime start = DateTime(now.year, now.month, now.day);
-    final List<ScheduleItem> result = schedules
+    final List<ScheduleItem> result = activeSchedules
         .where((ScheduleItem s) => !s.date.isBefore(start))
         .toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+      ..sort((a, b) => a.startDateTime.compareTo(b.startDateTime));
     return result;
   }
 
   /// Tugas belum selesai, paling mendesak (tenggat terdekat) di depan.
   List<TaskItem> get urgentTasks {
-    final List<TaskItem> result = tasks
+    final List<TaskItem> result = activeTasks
         .where((TaskItem t) => t.status != TaskStatus.done)
         .toList()
       ..sort((a, b) => a.due.compareTo(b.due));
@@ -610,16 +932,17 @@ class AppStore extends ChangeNotifier {
   }
 
   double get taskProgress {
-    if (tasks.isEmpty) {
+    final List<TaskItem> items = activeTasks;
+    if (items.isEmpty) {
       return 0;
     }
     final int done =
-        tasks.where((TaskItem t) => t.status == TaskStatus.done).length;
-    return done / tasks.length;
+        items.where((TaskItem t) => t.status == TaskStatus.done).length;
+    return done / items.length;
   }
 
   int get unreadNotifications =>
-      notifications.where((AppNotification n) => !n.read).length;
+      activeNotifications.where((AppNotification n) => !n.read).length;
 
   // ---------------------------------------------------------------------------
   // Panitia & peran akses
@@ -656,21 +979,28 @@ class AppStore extends ChangeNotifier {
   bool get isActingTreasurer => actingRole == CommitteeRole.bendahara;
   bool get hasFinancePassword => activeCommittee?.hasFinancePassword ?? false;
 
-  void _auditFinance(String action, String result) {
+  void _auditFinance(String action, String result, {String detail = ''}) {
     financeAuditLog.insert(
       0,
       FinanceAuditEntry(
         at: _now(),
-        actor: currentUserName.trim().isEmpty
-            ? (actingPosition?.personName ?? 'Pengguna')
-            : currentUserName.trim(),
+        actor: actorName,
         action: action,
         result: result,
+        committeeId: activeCommittee?.id,
+        detail: detail,
       ),
     );
-    if (financeAuditLog.length > 200) {
-      financeAuditLog.removeRange(200, financeAuditLog.length);
+    if (financeAuditLog.length > 500) {
+      financeAuditLog.removeRange(500, financeAuditLog.length);
     }
+  }
+
+  /// Catat ekspor dokumen ke audit (dipanggil UI sesudah unduh berhasil).
+  void recordExportAudit(String documentName) {
+    _auditFinance('ekspor_dokumen', 'berhasil', detail: documentName);
+    _persistGroupState();
+    notifyListeners();
   }
 
   /// Password keuangan dibuat Ketua saat pertama membuat project acara.
@@ -920,6 +1250,36 @@ class AppStore extends ChangeNotifier {
 
   Position _syncMemberPosition(Committee committee, GroupMember member) {
     Position? position = committee.positionById(member.positionId);
+    // Bila node saat ini generik (hasil bergabung sebagai Anggota)
+    // dan ada placeholder "Belum diisi" yang cocok dengan jabatan
+    // baru, klaim placeholder itu dan hapus node generik agar pohon
+    // tidak menggandakan orang.
+    if (position != null &&
+        member.role != CommitteeRole.anggota &&
+        position.role == CommitteeRole.anggota) {
+      final Position? placeholder = committee.positions
+          .where(
+            (Position p) =>
+                p.personName.trim().toLowerCase() == 'belum diisi' &&
+                p.role == member.role &&
+                (member.division.trim().isEmpty ||
+                    p.division.trim().toLowerCase() ==
+                        member.division.trim().toLowerCase()) &&
+                !committee.members.any(
+                  (GroupMember m) => m.positionId == p.id && m.id != member.id,
+                ),
+          )
+          .firstOrNull;
+      if (placeholder != null) {
+        for (final Position child in committee.positions) {
+          if (child.parentId == position.id) {
+            child.parentId = placeholder.id;
+          }
+        }
+        committee.positions.remove(position);
+        position = placeholder;
+      }
+    }
     position ??= committee.positions
         .where(
           (Position p) =>
@@ -927,6 +1287,34 @@ class AppStore extends ChangeNotifier {
               p.role == member.role,
         )
         .firstOrNull;
+    // Klaim node placeholder "Belum diisi" yang sesuai peran/divisi agar
+    // pohon tidak menggandakan orang (temuan uji studi kasus).
+    if (position == null) {
+      final List<Position> placeholders = committee.positions
+          .where(
+            (Position p) =>
+                p.personName.trim().toLowerCase() == 'belum diisi' &&
+                p.role == member.role &&
+                !committee.members.any(
+                  (GroupMember m) => m.positionId == p.id && m.id != member.id,
+                ),
+          )
+          .toList();
+      position = placeholders
+              .where(
+                (Position p) =>
+                    member.division.trim().isNotEmpty &&
+                    p.division.trim().toLowerCase() ==
+                        member.division.trim().toLowerCase(),
+              )
+              .firstOrNull ??
+          placeholders
+              .where((Position p) => p.division.trim().isEmpty)
+              .firstOrNull ??
+          (member.role == CommitteeRole.anggota
+              ? null
+              : placeholders.firstOrNull);
+    }
     if (position == null) {
       final Position? chair = committee.chair;
       position = Position(
@@ -944,7 +1332,11 @@ class AppStore extends ChangeNotifier {
         ..personName = member.profileName
         ..role = member.role
         ..canEditFinance = member.canEditFinance;
-      if (member.positionTitle.trim().isNotEmpty) {
+      if (member.division.trim().isNotEmpty) {
+        position.division = member.division.trim();
+      }
+      if (member.positionTitle.trim().isNotEmpty &&
+          member.positionTitle.trim() != member.role.label) {
         position.title = member.positionTitle.trim();
       }
       if (member.role == CommitteeRole.ketua) position.parentId = null;
@@ -1071,7 +1463,11 @@ class AppStore extends ChangeNotifier {
     required String division,
   }) {
     final Committee? committee = activeCommittee;
-    if (committee == null || !_canManageGroup(committee)) return false;
+    if (committee == null ||
+        committee.isClosed ||
+        !_canManageGroup(committee)) {
+      return false;
+    }
     final GroupMember? member = committee.memberById(memberId);
     if (member == null || division.trim().isEmpty) return false;
     member
@@ -1148,8 +1544,9 @@ class AppStore extends ChangeNotifier {
       );
     }
 
-    GroupMember? existing =
-        committee.memberById(currentMemberIds[committee.id]);
+    GroupMember? existing = committee.memberById(
+      currentMemberIds[committee.id],
+    );
     existing ??= committee.members
         .where(
           (GroupMember m) =>
@@ -1244,7 +1641,11 @@ class AppStore extends ChangeNotifier {
     String? division,
   }) {
     final Committee? committee = activeCommittee;
-    if (committee == null || !_canManageGroup(committee)) return false;
+    if (committee == null ||
+        committee.isClosed ||
+        !_canManageGroup(committee)) {
+      return false;
+    }
     final GroupMember? member = committee.memberById(memberId);
     if (member == null) return false;
     final bool isSelf = isCurrentMember(committee, member);
@@ -1275,8 +1676,9 @@ class AppStore extends ChangeNotifier {
     if (treasurerChanges) {
       for (final GroupMember other in committee.members) {
         other.canEditFinance = false;
-        final Position? otherPosition =
-            committee.positionById(other.positionId);
+        final Position? otherPosition = committee.positionById(
+          other.positionId,
+        );
         if (otherPosition != null) otherPosition.canEditFinance = false;
       }
     }
@@ -1302,8 +1704,18 @@ class AppStore extends ChangeNotifier {
       ..canEditFinance =
           role == CommitteeRole.bendahara ? false : member.canEditFinance;
     if (member.positionTitle.trim().isEmpty ||
-        genericTitles.contains(member.positionTitle.trim())) {
-      member.positionTitle = role.label;
+        genericTitles.contains(member.positionTitle.trim()) ||
+        member.positionTitle.trim().startsWith('Koordinator ') ||
+        member.positionTitle.trim().startsWith('Anggota ')) {
+      member.positionTitle = switch (role) {
+        CommitteeRole.koordinator => member.division.trim().isEmpty
+            ? role.label
+            : 'Koordinator ${member.division.trim()}',
+        CommitteeRole.anggota => member.division.trim().isEmpty
+            ? role.label
+            : 'Anggota ${member.division.trim()}',
+        _ => role.label,
+      };
     }
     final Position position = _syncMemberPosition(committee, member);
     if (role == CommitteeRole.ketua) {
@@ -1362,7 +1774,7 @@ class AppStore extends ChangeNotifier {
       String title,
       CommitteeRole role,
       String division,
-      String? parentTitle
+      String? parentTitle,
     }) spec in defaultStructure()) {
       final Position position = Position(
         id: _nextId('jabatan'),
@@ -1377,11 +1789,17 @@ class AppStore extends ChangeNotifier {
       idByTitle[spec.title] = position.id;
       committee.positions.add(position);
     }
+    // Pagu awal 0: Bendahara menetapkan sesuai skala acara/RAB,
+    // bukan angka besar bawaan yang tidak bermakna.
     committee.budgets.addAll(<DivisionBudget>[
-      DivisionBudget(division: 'Acara', limitAmount: 15000000),
-      DivisionBudget(division: 'Perlengkapan', limitAmount: 10000000),
-      DivisionBudget(division: 'Humas', limitAmount: 5000000),
-      DivisionBudget(division: 'Konsumsi', limitAmount: 8000000),
+      for (final String division in <String>[
+        'Acara',
+        'Perlengkapan',
+        'Humas',
+        'Konsumsi',
+        'Dokumentasi',
+      ])
+        DivisionBudget(division: division, limitAmount: 0),
     ]);
     // Ketua membuat password keuangan saat pertama membuat project;
     // hanya hash yang disimpan, password diberikan ke Bendahara.
@@ -1417,7 +1835,9 @@ class AppStore extends ChangeNotifier {
     String? parentId,
   }) {
     final Committee? committee = activeCommittee;
-    if (committee == null || title.trim().isEmpty) return null;
+    if (committee == null || committee.isClosed || title.trim().isEmpty) {
+      return null;
+    }
     final Position position = Position(
       id: _nextId('jabatan'),
       title: title.trim(),
@@ -1434,6 +1854,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void renamePositionPerson(String positionId, String personName) {
+    if (activeEventLocked) return;
     final Position? position = activeCommittee?.positionById(positionId);
     if (position == null || personName.trim().isEmpty) return;
     position.personName = personName.trim();
@@ -1452,6 +1873,7 @@ class AppStore extends ChangeNotifier {
     final Committee? committee = activeCommittee;
     final Position? position = committee?.positionById(positionId);
     if (committee == null ||
+        committee.isClosed ||
         position == null ||
         position.role == CommitteeRole.ketua) {
       return false;
@@ -1484,7 +1906,9 @@ class AppStore extends ChangeNotifier {
     List<String> childIds = const <String>[],
   }) {
     final Committee? committee = activeCommittee;
-    if (committee == null || committee.positionById(position.id) != null) {
+    if (committee == null ||
+        committee.isClosed ||
+        committee.positionById(position.id) != null) {
       return;
     }
     committee.positions.insert(
@@ -1509,7 +1933,9 @@ class AppStore extends ChangeNotifier {
   /// Bendahara memilih/mencabut editor keuangan. Ketua tidak dapat
   /// memberi akses ini; Ketua hanya menunjuk siapa Bendahara.
   bool setFinanceAccess(String positionId, bool granted) {
-    if (!isActingTreasurer || !isFinanceUnlocked) return false;
+    if (activeEventLocked || !isActingTreasurer || !isFinanceUnlocked) {
+      return false;
+    }
     final Position? position = activeCommittee?.positionById(positionId);
     if (position == null) return false;
     position.canEditFinance = granted;
@@ -1533,7 +1959,10 @@ class AppStore extends ChangeNotifier {
   /// Bendahara memilih editor keuangan dari daftar anggota grup.
   bool setFinanceEditor(String memberId, bool granted) {
     final Committee? committee = activeCommittee;
-    if (committee == null || !isActingTreasurer || !isFinanceUnlocked) {
+    if (committee == null ||
+        committee.isClosed ||
+        !isActingTreasurer ||
+        !isFinanceUnlocked) {
       return false;
     }
     final GroupMember? member = committee.memberById(memberId);
@@ -1556,7 +1985,7 @@ class AppStore extends ChangeNotifier {
 
   int divisionSpent(String division) {
     int total = 0;
-    for (final TransactionItem transaction in transactions) {
+    for (final TransactionItem transaction in activeTransactions) {
       if (!transaction.isIncome &&
           transaction.division.toLowerCase() == division.toLowerCase()) {
         total += transaction.amount;
@@ -1569,6 +1998,7 @@ class AppStore extends ChangeNotifier {
   bool setDivisionBudget(String division, int limitAmount) {
     final Committee? committee = activeCommittee;
     if (committee == null ||
+        committee.isClosed ||
         !isActingTreasurer ||
         !isFinanceUnlocked ||
         limitAmount < 0) {
@@ -1587,6 +2017,11 @@ class AppStore extends ChangeNotifier {
     } else {
       budget.limitAmount = limitAmount;
     }
+    _auditFinance(
+      'tetapkan_pagu',
+      'berhasil',
+      detail: '$division: ${formatRupiah(limitAmount)}',
+    );
     _persistGroupState();
     notifyListeners();
     return true;
@@ -1600,6 +2035,7 @@ class AppStore extends ChangeNotifier {
   }) {
     final Committee? committee = activeCommittee;
     if (committee == null ||
+        committee.isClosed ||
         division.trim().isEmpty ||
         title.trim().isEmpty ||
         amount <= 0) {
@@ -1610,12 +2046,16 @@ class AppStore extends ChangeNotifier {
       division: division.trim(),
       title: title.trim(),
       amount: amount,
-      requesterName: currentUserName.trim().isEmpty
-          ? (actingPosition?.personName ?? 'Pengguna')
-          : currentUserName.trim(),
+      requesterName: actorName,
       note: note.trim(),
     );
     committee.fundRequests.insert(0, request);
+    _auditFinance(
+      'ajukan_dana',
+      'berhasil',
+      detail: '${request.division}: ${request.title} '
+          '${formatRupiah(amount)}',
+    );
     _notify(
       'Pengajuan dana baru',
       '${request.requesterName} mengajukan ${formatRupiah(amount)} untuk '
@@ -1629,17 +2069,33 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Tahap pertama: Bendahara memeriksa pengajuan dana.
-  bool reviewFundRequest(String requestId, {required bool approve}) {
+  bool reviewFundRequest(
+    String requestId, {
+    required bool approve,
+    String note = '',
+  }) {
     final Committee? committee = activeCommittee;
-    if (committee == null || !isActingTreasurer || !isFinanceUnlocked) {
+    if (committee == null ||
+        committee.isClosed ||
+        !isActingTreasurer ||
+        !isFinanceUnlocked) {
       return false;
     }
     for (final FundRequest request in committee.fundRequests) {
       if (request.id != requestId) continue;
       if (request.status != FundRequestStatus.diajukan) return false;
-      request.status = approve
-          ? FundRequestStatus.diperiksaBendahara
-          : FundRequestStatus.ditolak;
+      request
+        ..status = approve
+            ? FundRequestStatus.diperiksaBendahara
+            : FundRequestStatus.ditolak
+        ..reviewNote = note.trim()
+        ..reviewedBy = actorName
+        ..reviewedAt = _now();
+      _auditFinance(
+        approve ? 'periksa_pengajuan' : 'tolak_pengajuan_bendahara',
+        'berhasil',
+        detail: '${request.title} ${formatRupiah(request.amount)}',
+      );
       _notify(
         approve ? 'Pengajuan diperiksa Bendahara' : 'Pengajuan ditolak',
         '${request.title} (${formatRupiah(request.amount)}) '
@@ -1654,17 +2110,34 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Tahap kedua: Ketua menyetujui/menolak setelah pemeriksaan Bendahara.
-  bool decideFundRequest(String requestId, {required bool approve}) {
+  bool decideFundRequest(
+    String requestId, {
+    required bool approve,
+    String note = '',
+  }) {
     final Committee? committee = activeCommittee;
-    if (committee == null || actingRole != CommitteeRole.ketua) return false;
+    if (committee == null ||
+        committee.isClosed ||
+        actingRole != CommitteeRole.ketua) {
+      return false;
+    }
     for (final FundRequest request in committee.fundRequests) {
       if (request.id != requestId) continue;
       if (request.status != FundRequestStatus.diperiksaBendahara) {
         return false;
       }
-      request.status = approve
-          ? FundRequestStatus.disetujuiKetua
-          : FundRequestStatus.ditolak;
+      request
+        ..status = approve
+            ? FundRequestStatus.disetujuiKetua
+            : FundRequestStatus.ditolak
+        ..decisionNote = note.trim()
+        ..decidedBy = actorName
+        ..decidedAt = _now();
+      _auditFinance(
+        approve ? 'setujui_pengajuan_ketua' : 'tolak_pengajuan_ketua',
+        'berhasil',
+        detail: '${request.title} ${formatRupiah(request.amount)}',
+      );
       _notify(
         approve ? 'Pengajuan dana disetujui' : 'Pengajuan dana ditolak',
         '${request.title} (${formatRupiah(request.amount)}) '
@@ -1678,10 +2151,549 @@ class AppStore extends ChangeNotifier {
     return false;
   }
 
+  /// Bendahara mencairkan uang muka pengajuan yang disetujui Ketua.
+  bool disburseFundRequest(String requestId, {int? amount}) {
+    final Committee? committee = activeCommittee;
+    if (committee == null ||
+        committee.isClosed ||
+        !isActingTreasurer ||
+        !isFinanceUnlocked) {
+      return false;
+    }
+    for (final FundRequest request in committee.fundRequests) {
+      if (request.id != requestId) continue;
+      if (request.status != FundRequestStatus.disetujuiKetua) return false;
+      final int value = amount ?? request.amount;
+      if (value <= 0 || value > request.amount) return false;
+      request
+        ..status = FundRequestStatus.dicairkan
+        ..disbursedAmount = value
+        ..disbursedBy = actorName
+        ..disbursedAt = _now();
+      _auditFinance(
+        'cairkan_pengajuan',
+        'berhasil',
+        detail: '${request.title} ${formatRupiah(value)} '
+            'ke ${request.requesterName}',
+      );
+      _notify(
+        'Dana dicairkan',
+        '${request.title} sebesar ${formatRupiah(value)} dicairkan '
+            'Bendahara ke ${request.requesterName}. Laporkan realisasi '
+            'beserta bukti setelah belanja.',
+        NotifKind.keuangan,
+      );
+      _persistGroupState();
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// Laporkan realisasi + kembalian pengajuan. Bila realisasi +
+  /// kembalian sama dengan pencairan, pengajuan selesai.
+  bool settleFundRequest(
+    String requestId, {
+    int? realizedAmount,
+    int returnedAmount = 0,
+  }) {
+    final Committee? committee = activeCommittee;
+    if (committee == null || committee.isClosed || !canEditFinance) {
+      return false;
+    }
+    for (final FundRequest request in committee.fundRequests) {
+      if (request.id != requestId) continue;
+      if (request.status != FundRequestStatus.dicairkan &&
+          request.status != FundRequestStatus.realisasi) {
+        return false;
+      }
+      final int linked = activeTransactions
+          .where(
+            (TransactionItem t) => !t.isIncome && t.fundRequestId == request.id,
+          )
+          .fold<int>(0, (int sum, TransactionItem t) => sum + t.amount);
+      final int realized = realizedAmount ?? linked;
+      if (realized < 0 || returnedAmount < 0) return false;
+      if (realized + returnedAmount > request.disbursedAmount) return false;
+      request
+        ..realizedAmount = realized
+        ..returnedAmount = returnedAmount
+        ..status = realized + returnedAmount == request.disbursedAmount
+            ? FundRequestStatus.selesai
+            : FundRequestStatus.realisasi;
+      _auditFinance(
+        'realisasi_pengajuan',
+        'berhasil',
+        detail: '${request.title}: realisasi ${formatRupiah(realized)}, '
+            'kembalian ${formatRupiah(returnedAmount)}, '
+            'sisa ${formatRupiah(request.outstanding)}',
+      );
+      _notify(
+        request.status == FundRequestStatus.selesai
+            ? 'Pengajuan dana selesai'
+            : 'Realisasi pengajuan dilaporkan',
+        '${request.title}: realisasi ${formatRupiah(realized)}, '
+        'kembalian ${formatRupiah(returnedAmount)}.',
+        NotifKind.keuangan,
+      );
+      _persistGroupState();
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// Bendahara memverifikasi bukti transaksi.
+  bool verifyTransactionProof(String transactionId, ProofStatus status) {
+    if (activeEventLocked || !canEditFinance) return false;
+    for (final TransactionItem t in activeTransactions) {
+      if (t.id != transactionId) continue;
+      t
+        ..proofStatus = status
+        ..verifiedBy = actorName;
+      _auditFinance(
+        'verifikasi_bukti',
+        'berhasil',
+        detail: '${t.title}: ${status.label}',
+      );
+      _persistGroupState();
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// Transaksi pengeluaran acara aktif yang buktinya belum terverifikasi.
+  List<TransactionItem> get transactionsNeedingProof => activeTransactions
+      .where(
+        (TransactionItem t) =>
+            !t.isIncome && t.proofStatus != ProofStatus.terverifikasi,
+      )
+      .toList();
+
+  // RAB per item -------------------------------------------------------------
+
+  RabItem? addRabItem({
+    required String division,
+    required String item,
+    int quantity = 1,
+    String unit = 'paket',
+    int unitPrice = 0,
+    String fundingSource = '',
+    String responsible = '',
+  }) {
+    final Committee? committee = activeCommittee;
+    if (committee == null ||
+        committee.isClosed ||
+        !canEditFinance ||
+        division.trim().isEmpty ||
+        item.trim().isEmpty ||
+        quantity <= 0 ||
+        unitPrice < 0) {
+      return null;
+    }
+    final RabItem rab = RabItem(
+      id: _nextId('rab'),
+      division: division.trim(),
+      item: item.trim(),
+      quantity: quantity,
+      unit: unit.trim().isEmpty ? 'paket' : unit.trim(),
+      unitPrice: unitPrice,
+      fundingSource: fundingSource.trim(),
+      responsible: responsible.trim(),
+    );
+    committee.rabItems.add(rab);
+    _auditFinance(
+      'tambah_item_rab',
+      'berhasil',
+      detail: '${rab.division}: ${rab.item} ${formatRupiah(rab.total)}',
+    );
+    _persistGroupState();
+    notifyListeners();
+    return rab;
+  }
+
+  bool deleteRabItem(String id) {
+    final Committee? committee = activeCommittee;
+    if (committee == null || committee.isClosed || !canEditFinance) {
+      return false;
+    }
+    final int before = committee.rabItems.length;
+    committee.rabItems.removeWhere((RabItem r) => r.id == id);
+    if (committee.rabItems.length == before) return false;
+    _auditFinance('hapus_item_rab', 'berhasil', detail: id);
+    _persistGroupState();
+    notifyListeners();
+    return true;
+  }
+
+  int rabTotalForDivision(String division) =>
+      (activeCommittee?.rabItems ?? <RabItem>[])
+          .where(
+            (RabItem r) => r.division.toLowerCase() == division.toLowerCase(),
+          )
+          .fold<int>(0, (int sum, RabItem r) => sum + r.total);
+
+  // Status acara, LPJ, penutupan --------------------------------------------
+
+  bool setEventStatus(EventStatus status) {
+    final Committee? committee = activeCommittee;
+    if (committee == null ||
+        committee.isClosed ||
+        actingRole != CommitteeRole.ketua ||
+        status == EventStatus.ditutup) {
+      return false;
+    }
+    committee.eventStatus = status;
+    _auditFinance('ubah_status_acara', 'berhasil', detail: status.label);
+    _notify(
+      'Status acara: ${status.label}',
+      '${committee.eventName.isEmpty ? committee.name : committee.eventName} '
+          'kini berstatus ${status.label}.',
+      NotifKind.sistem,
+    );
+    _persistGroupState();
+    notifyListeners();
+    return true;
+  }
+
+  /// Isi data narasi LPJ & penutupan (Ketua/Sekretaris/Bendahara).
+  bool updateEventReport({
+    String? eventLocation,
+    String? institution,
+    String? supervisorName,
+    int? targetParticipants,
+    int? actualParticipants,
+    String? narrative,
+    String? evaluation,
+    String? handoverNote,
+    String? remainingFundDecision,
+  }) {
+    final Committee? committee = activeCommittee;
+    if (committee == null || committee.isClosed) return false;
+    if (actingRole != CommitteeRole.ketua &&
+        actingRole != CommitteeRole.sekretaris &&
+        actingRole != CommitteeRole.bendahara) {
+      return false;
+    }
+    if (eventLocation != null) committee.eventLocation = eventLocation.trim();
+    if (institution != null) committee.institution = institution.trim();
+    if (supervisorName != null) {
+      committee.supervisorName = supervisorName.trim();
+    }
+    if (targetParticipants != null) {
+      committee.targetParticipants = targetParticipants;
+    }
+    if (actualParticipants != null) {
+      committee.actualParticipants = actualParticipants;
+    }
+    if (narrative != null) committee.narrative = narrative.trim();
+    if (evaluation != null) committee.evaluation = evaluation.trim();
+    if (handoverNote != null) committee.handoverNote = handoverNote.trim();
+    if (remainingFundDecision != null) {
+      committee.remainingFundDecision = remainingFundDecision.trim();
+    }
+    _persistGroupState();
+    notifyListeners();
+    return true;
+  }
+
+  /// Tutup acara: data terkunci read-only setelah LPJ disahkan.
+  bool closeEvent() {
+    final Committee? committee = activeCommittee;
+    if (committee == null ||
+        committee.isClosed ||
+        actingRole != CommitteeRole.ketua) {
+      return false;
+    }
+    committee
+      ..eventStatus = EventStatus.ditutup
+      ..closedAt = _now()
+      ..closedBy = actorName;
+    financeUnlockedUntil = null;
+    _auditFinance('tutup_acara', 'berhasil', detail: committee.name);
+    _notify(
+      'Acara ditutup',
+      '${committee.name} ditutup dan datanya terkunci. Arsip LPJ '
+          'tetap dapat diunduh.',
+      NotifKind.sistem,
+    );
+    _persistGroupState();
+    notifyListeners();
+    return true;
+  }
+
+  /// Buka kembali acara tertutup untuk revisi resmi (hanya Ketua,
+  /// tercatat di audit).
+  bool reopenEvent() {
+    final Committee? committee = activeCommittee;
+    if (committee == null ||
+        !committee.isClosed ||
+        actingRole != CommitteeRole.ketua) {
+      return false;
+    }
+    committee
+      ..eventStatus = EventStatus.lpj
+      ..closedAt = null
+      ..closedBy = '';
+    _auditFinance('buka_kembali_acara', 'berhasil', detail: committee.name);
+    _persistGroupState();
+    notifyListeners();
+    return true;
+  }
+
+  // Backup / restore satu acara ----------------------------------------------
+
+  /// Ekspor satu acara (panitia + jadwal/tugas/transaksi/usulan/audit)
+  /// sebagai JSON. Hash password keuangan TIDAK ikut; Ketua membuat
+  /// password baru setelah restore.
+  String? exportEventBackup() {
+    final Committee? committee = activeCommittee;
+    if (committee == null) return null;
+    final Map<String, Object?> committeeJson = committee.toJson()
+      ..remove('financePasswordSalt')
+      ..remove('financePasswordHash')
+      ..remove('financePasswordIterations');
+    final String encoded = jsonEncode(<String, Object?>{
+      'format': 'kalaartha-backup-v1',
+      'exportedAt': _now().toIso8601String(),
+      'committee': committeeJson,
+      'teams': activeTeams.map((Team t) => t.toJson()).toList(),
+      'schedules': activeSchedules.map((ScheduleItem e) => e.toJson()).toList(),
+      'tasks': activeTasks.map((TaskItem e) => e.toJson()).toList(),
+      'transactions':
+          activeTransactions.map((TransactionItem e) => e.toJson()).toList(),
+      'aiProposals':
+          activeAiProposals.map((AiProposal e) => e.toJson()).toList(),
+      'auditLog':
+          activeAuditLog.map((FinanceAuditEntry e) => e.toJson()).toList(),
+    });
+    _auditFinance('backup_acara', 'berhasil', detail: committee.name);
+    _persistGroupState();
+    notifyListeners();
+    return encoded;
+  }
+
+  /// Impor backup satu acara sebagai panitia baru (tidak menimpa data
+  /// acara lain). Mengembalikan panitia hasil impor atau null.
+  Committee? importEventBackup(String encoded) {
+    // Batas ukuran: backup berbahaya/raksasa ditolak aman.
+    if (encoded.length > 10 * 1024 * 1024) return null;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(encoded);
+    } on Object {
+      return null;
+    }
+    if (decoded is! Map<String, dynamic> ||
+        decoded['format'] != 'kalaartha-backup-v1' ||
+        decoded['committee'] is! Map<String, dynamic>) {
+      return null;
+    }
+    final Map<String, dynamic> root = decoded;
+    final Committee committee = Committee.fromJson(
+      root['committee'] as Map<String, dynamic>,
+    );
+    final String oldId = committee.id;
+    // Di perangkat baru (ID belum ada) identitas acara dipertahankan
+    // agar sinkronisasi real-time bertemu di acara yang sama; di
+    // perangkat yang sama restore menjadi salinan terpisah.
+    final bool preserveId =
+        !committees.any((Committee c) => c.id == committee.id);
+    final Committee restored = Committee(
+      id: preserveId ? committee.id : _nextId('panitia'),
+      name: committee.name,
+      eventName: committee.eventName,
+      eventDate: committee.eventDate,
+      positions: committee.positions,
+      members: committee.members,
+      budgets: committee.budgets,
+      fundRequests: committee.fundRequests,
+      rabItems: committee.rabItems,
+      eventStatus: committee.eventStatus,
+      isSample: false,
+      eventLocation: committee.eventLocation,
+      institution: committee.institution,
+      supervisorName: committee.supervisorName,
+      targetParticipants: committee.targetParticipants,
+      actualParticipants: committee.actualParticipants,
+      narrative: committee.narrative,
+      evaluation: committee.evaluation,
+      handoverNote: committee.handoverNote,
+      remainingFundDecision: committee.remainingFundDecision,
+      closedAt: committee.closedAt,
+      closedBy: committee.closedBy,
+      inviteCode: _uniqueInviteCode(),
+    );
+    committees.add(restored);
+    List<Map<String, dynamic>> rows(String key) => <Map<String, dynamic>>[
+          for (final Object? item
+              in (root[key] as List<dynamic>? ?? <dynamic>[]))
+            if (item is Map<String, dynamic>) item,
+        ];
+    // ID baru untuk semua item hasil restore agar tidak bertabrakan
+    // dengan acara asal dan tidak menimpa data acara lain.
+    final Map<String, String> teamIdMap = <String, String>{};
+    for (final Map<String, dynamic> json in rows('teams').take(500)) {
+      final Team old = Team.fromJson(json);
+      final Team team = Team(
+        id: _nextId('team'),
+        name: old.name,
+        color: old.color,
+        members: old.members,
+        committeeId: restored.id,
+      );
+      teamIdMap[old.id] = team.id;
+      teams.add(team);
+    }
+    for (final Map<String, dynamic> json in rows('schedules').take(5000)) {
+      final ScheduleItem item = ScheduleItem.fromJson(json)
+        ..committeeId = restored.id;
+      schedules.add(
+        ScheduleItem(
+          id: _nextId('jadwal'),
+          title: item.title,
+          teamId: teamIdMap[item.teamId] ?? item.teamId,
+          date: item.date,
+          startMinute: item.startMinute,
+          durationMinutes: item.durationMinutes,
+          method: item.method,
+          committeeId: restored.id,
+          division: item.division,
+          location: item.location,
+          pic: item.pic,
+          speaker: item.speaker,
+          sessionStatus: item.sessionStatus,
+          changeHistory: item.changeHistory,
+          updatedAt: item.updatedAt,
+        ),
+      );
+    }
+    for (final Map<String, dynamic> json in rows('tasks').take(5000)) {
+      final TaskItem item = TaskItem.fromJson(json);
+      tasks.add(
+        TaskItem(
+          id: _nextId('tugas'),
+          title: item.title,
+          teamId: teamIdMap[item.teamId] ?? item.teamId,
+          assignee: item.assignee,
+          due: item.due,
+          priority: item.priority,
+          status: item.status,
+          method: item.method,
+          committeeId: restored.id,
+          positionId: item.positionId,
+          division: item.division,
+          description: item.description,
+          completedAt: item.completedAt,
+          updatedAt: item.updatedAt,
+        ),
+      );
+    }
+    final Map<String, String> transactionIdMap = <String, String>{};
+    for (final Map<String, dynamic> json in rows('transactions').take(10000)) {
+      final TransactionItem item = TransactionItem.fromJson(json);
+      final String newId = _nextId('transaksi');
+      transactionIdMap[item.id] = newId;
+      transactions.add(
+        TransactionItem(
+          id: newId,
+          title: item.title,
+          category: item.category,
+          amount: item.amount,
+          isIncome: item.isIncome,
+          date: item.date,
+          committeeId: restored.id,
+          division: item.division,
+          payee: item.payee,
+          paymentMethod: item.paymentMethod,
+          receiptNumber: item.receiptNumber,
+          receiptName: item.receiptName,
+          // Lampiran raksasa dari backup tidak dipercaya.
+          receiptBase64: (item.receiptBase64?.length ?? 0) > 2800000
+              ? null
+              : item.receiptBase64,
+          proofStatus: item.proofStatus,
+          recordedBy: item.recordedBy,
+          verifiedBy: item.verifiedBy,
+          fundRequestId: item.fundRequestId,
+          note: item.note,
+        ),
+      );
+    }
+    for (final FundRequest request in restored.fundRequests) {
+      final List<String> remapped = <String>[
+        for (final String id in request.transactionIds)
+          transactionIdMap[id] ?? id,
+      ];
+      request.transactionIds
+        ..clear()
+        ..addAll(remapped);
+    }
+    for (final Map<String, dynamic> json in rows('aiProposals')) {
+      final AiProposal item = AiProposal.fromJson(json);
+      {
+        aiProposals.add(
+          AiProposal(
+            id: _nextId('usulan'),
+            kind: item.kind,
+            title: item.title,
+            division: item.division,
+            assignee: item.assignee,
+            date: item.date,
+            teamId: item.teamId,
+            priority: item.priority,
+            startMinute: item.startMinute,
+            durationMinutes: item.durationMinutes,
+            location: item.location,
+            pic: item.pic,
+            committeeId: restored.id,
+            positionId: item.positionId,
+            source: item.source,
+            status: item.status,
+            createdAt: item.createdAt,
+            decidedBy: item.decidedBy,
+            decidedAt: item.decidedAt,
+          ),
+        );
+      }
+    }
+    for (final Map<String, dynamic> json in rows('auditLog')) {
+      final FinanceAuditEntry entry = FinanceAuditEntry.fromJson(json);
+      financeAuditLog.add(
+        FinanceAuditEntry(
+          at: entry.at,
+          actor: entry.actor,
+          action: entry.action,
+          result: entry.result,
+          committeeId: restored.id,
+          detail: entry.detail,
+        ),
+      );
+    }
+    activeCommitteeId = restored.id;
+    actingPositionId = restored.chair?.id;
+    financeUnlockedUntil = null;
+    _auditFinance(
+      'restore_acara',
+      'berhasil',
+      detail: '${restored.name} (dari backup $oldId)',
+    );
+    _notify(
+      'Backup acara dipulihkan',
+      '${restored.name} dipulihkan sebagai acara terpisah. Ketua perlu '
+          'membuat password keuangan baru untuk acara ini.',
+      NotifKind.sistem,
+    );
+    _persistGroupState();
+    notifyListeners();
+    return restored;
+  }
+
   /// Tugas yang dibagikan ke satu jabatan (berdasarkan positionId,
   /// atau nama penanggung jawab untuk data lama).
   List<TaskItem> tasksForPosition(Position position) {
-    return tasks
+    return activeTasks
         .where(
           (TaskItem t) =>
               t.positionId == position.id || t.assignee == position.personName,
@@ -1694,7 +2706,7 @@ class AppStore extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   List<AiProposal> get pendingAiProposals =>
-      aiProposals.where((AiProposal p) => p.isPending).toList();
+      activeAiProposals.where((AiProposal p) => p.isPending).toList();
 
   int get pendingAiProposalCount => pendingAiProposals.length;
 
@@ -1706,7 +2718,7 @@ class AppStore extends ChangeNotifier {
   /// Ketua divisi hanya menggeser penanggung jawab draft divisinya;
   /// Ketua Panitia boleh menggeser semua divisi.
   bool canReassignAiProposal(AiProposal proposal) {
-    if (!proposal.isPending) return false;
+    if (!proposal.isPending || activeEventLocked) return false;
     if (actingRole == CommitteeRole.ketua) return true;
     final Position? acting = actingPosition;
     return acting != null &&
@@ -1743,12 +2755,54 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
+  /// Edit draft usulan AI sebelum diputuskan (Ketua/Koordinator).
+  String? editAiProposal(
+    String proposalId, {
+    String? title,
+    String? division,
+    String? assignee,
+    DateTime? date,
+    Priority? priority,
+    int? startMinute,
+    int? durationMinutes,
+    String? location,
+    String? pic,
+  }) {
+    final AiProposal? proposal =
+        aiProposals.where((AiProposal p) => p.id == proposalId).firstOrNull;
+    if (proposal == null) return 'Usulan tidak ditemukan.';
+    if (!proposal.isPending) return 'Usulan sudah diputuskan.';
+    if (activeEventLocked) return eventLockedReason;
+    if (!canDecideAiProposals) {
+      return 'Hanya Ketua Panitia/Koordinator yang dapat mengedit usulan AI.';
+    }
+    if (title != null && title.trim().isNotEmpty) {
+      proposal.title = title.trim();
+    }
+    if (division != null) proposal.division = division.trim();
+    if (assignee != null && assignee.trim().isNotEmpty) {
+      proposal.assignee = assignee.trim();
+    }
+    if (date != null) proposal.date = date;
+    if (priority != null) proposal.priority = priority;
+    if (startMinute != null) proposal.startMinute = startMinute;
+    if (durationMinutes != null && durationMinutes > 0) {
+      proposal.durationMinutes = durationMinutes;
+    }
+    if (location != null) proposal.location = location.trim();
+    if (pic != null) proposal.pic = pic.trim();
+    _persistGroupState();
+    notifyListeners();
+    return null;
+  }
+
   /// Setujui satu usulan: baru sekarang menjadi tugas/jadwal resmi.
   String? approveAiProposal(String proposalId) {
     final AiProposal? proposal =
         aiProposals.where((AiProposal p) => p.id == proposalId).firstOrNull;
     if (proposal == null) return 'Usulan tidak ditemukan.';
     if (!proposal.isPending) return 'Usulan sudah diputuskan.';
+    if (activeEventLocked) return eventLockedReason;
     if (!canDecideAiProposals) {
       return 'Anggota biasa tidak dapat menyetujui usulan AI. '
           'Hanya Ketua Panitia/Koordinator.';
@@ -1774,6 +2828,7 @@ class AppStore extends ChangeNotifier {
         aiProposals.where((AiProposal p) => p.id == proposalId).firstOrNull;
     if (proposal == null) return 'Usulan tidak ditemukan.';
     if (!proposal.isPending) return 'Usulan sudah diputuskan.';
+    if (activeEventLocked) return eventLockedReason;
     if (!canDecideAiProposals) {
       return 'Anggota biasa tidak dapat menolak usulan AI. '
           'Hanya Ketua Panitia/Koordinator.';
@@ -1796,7 +2851,7 @@ class AppStore extends ChangeNotifier {
   /// Setujui semua usulan yang menunggu. Mengembalikan jumlahnya,
   /// atau -1 bila jabatan tidak berhak.
   int approveAllAiProposals() {
-    if (!canDecideAiProposals) return -1;
+    if (activeEventLocked || !canDecideAiProposals) return -1;
     final List<AiProposal> pending = pendingAiProposals;
     for (final AiProposal proposal in pending) {
       _materializeAiProposal(proposal);
@@ -1831,6 +2886,7 @@ class AppStore extends ChangeNotifier {
           priority: proposal.priority,
           committeeId: proposal.committeeId,
           positionId: proposal.positionId,
+          division: proposal.division,
         ),
       );
     } else {
@@ -1840,64 +2896,177 @@ class AppStore extends ChangeNotifier {
           title: proposal.title,
           teamId: proposal.teamId,
           date: proposal.date,
-          startHour: proposal.startHour,
-          durationHours: proposal.durationHours,
+          startMinute: proposal.startMinute,
+          durationMinutes: proposal.durationMinutes,
           committeeId: proposal.committeeId,
+          division: proposal.division,
+          location: proposal.location,
+          pic: proposal.pic.isEmpty ? proposal.assignee : proposal.pic,
         ),
       );
     }
   }
 
-  /// Terapkan rencana AI: struktur panitia dibuat, tetapi tugas dan
-  /// jadwal hasil AI masuk sebagai USULAN menunggu persetujuan,
-  /// bukan langsung resmi.
+  /// Terapkan rencana AI. Bila ada panitia aktif yang bukan data contoh,
+  /// AI MENGISI panitia itu (mengklaim placeholder, memakai nama anggota
+  /// nyata) dan tidak membuat panitia baru. Tugas/jadwal hasil AI masuk
+  /// sebagai USULAN menunggu persetujuan, bukan langsung resmi.
+  /// AI tidak menyentuh keuangan: pagu divisi baru dibuat 0 dan hanya
+  /// Bendahara yang menetapkannya.
   Committee applyAiPlan(AiPlan plan, {required DateTime eventDate}) {
-    final Committee committee = Committee(
-      id: _nextId('panitia'),
-      name: plan.committeeName,
-      eventName: plan.eventName,
-      eventDate: eventDate,
-      inviteCode: _uniqueInviteCode(),
-    );
-    final Map<String, Position> byTitle = <String, Position>{};
-    for (final AiPosition spec in plan.positions) {
-      final Position position = Position(
-        id: _nextId('jabatan'),
-        title: spec.title,
-        personName: 'Belum diisi',
-        role: spec.role,
-        division: spec.division,
-        description:
-            spec.description.isEmpty ? spec.role.description : spec.description,
+    if (!mcpEnabled) {
+      throw StateError(
+        'AI/MCP nonaktif di Pengaturan. Aktifkan dulu oleh '
+        'ketua/koordinator.',
       );
+    }
+    final Committee? existing = activeCommittee;
+    final bool fillExisting =
+        existing != null && !existing.isSample && !existing.isClosed;
+    final Committee committee;
+    if (fillExisting) {
+      committee = existing;
+      if (committee.eventName.isEmpty) committee.eventName = plan.eventName;
+      committee.eventDate = eventDate;
+    } else {
+      committee = Committee(
+        id: _nextId('panitia'),
+        name: plan.committeeName,
+        eventName: plan.eventName,
+        eventDate: eventDate,
+        inviteCode: _uniqueInviteCode(),
+      );
+      committees.add(committee);
+    }
+
+    // Petakan jabatan rencana ke jabatan panitia: klaim placeholder
+    // yang cocok, pakai jabatan anggota nyata, atau buat baru.
+    final Map<String, Position> byTitle = <String, Position>{};
+    for (final AiPosition spec
+        in aiAllowStructure ? plan.positions : <AiPosition>[]) {
+      Position? position = committee.positions
+          .where(
+            (Position p) => p.title.toLowerCase() == spec.title.toLowerCase(),
+          )
+          .firstOrNull;
+      position ??= committee.positions
+          .where(
+            (Position p) =>
+                p.personName.trim().toLowerCase() == 'belum diisi' &&
+                p.role == spec.role &&
+                (spec.division.trim().isEmpty ||
+                    p.division.trim().toLowerCase() ==
+                        spec.division.trim().toLowerCase()),
+          )
+          .firstOrNull;
+      if (position == null) {
+        // Anggota nyata dengan peran/divisi sama menjadi pemilik jabatan.
+        final GroupMember? member = committee.members
+            .where(
+              (GroupMember m) =>
+                  m.role == spec.role &&
+                  (spec.division.trim().isEmpty ||
+                      m.division.trim().toLowerCase() ==
+                          spec.division.trim().toLowerCase()),
+            )
+            .firstOrNull;
+        position = Position(
+          id: _nextId('jabatan'),
+          title: spec.title,
+          personName: member?.profileName ?? 'Belum diisi',
+          role: spec.role,
+          division: spec.division,
+          description: spec.description.isEmpty
+              ? spec.role.description
+              : spec.description,
+        );
+        committee.positions.add(position);
+        if (member != null) {
+          member
+            ..positionId = position.id
+            ..positionTitle = position.title;
+        }
+      } else if (position.personName.trim().toLowerCase() == 'belum diisi') {
+        final GroupMember? member = committee.members
+            .where(
+              (GroupMember m) =>
+                  m.role == spec.role &&
+                  (spec.division.trim().isEmpty ||
+                      m.division.trim().toLowerCase() ==
+                          spec.division.trim().toLowerCase()),
+            )
+            .firstOrNull;
+        if (member != null) {
+          position.personName = member.profileName;
+          member
+            ..positionId = position.id
+            ..positionTitle = position.title;
+        }
+      }
+      if (position.division.trim().isEmpty && spec.division.trim().isNotEmpty) {
+        position.division = spec.division.trim();
+      }
       byTitle[spec.title] = position;
-      committee.positions.add(position);
     }
     for (final AiPosition spec in plan.positions) {
-      if (spec.parentTitle != null) {
+      if (spec.parentTitle != null && byTitle[spec.title]?.parentId == null) {
         byTitle[spec.title]?.parentId = byTitle[spec.parentTitle]?.id;
       }
     }
+    // Pagu divisi baru = 0 (Bendahara menetapkan); pagu lama tidak diubah AI.
     final Set<String> aiDivisions = <String>{
       for (final AiPosition spec in plan.positions)
         if (spec.division.trim().isNotEmpty) spec.division.trim(),
     };
-    committee.budgets.addAll(<DivisionBudget>[
-      for (final String division in aiDivisions)
-        DivisionBudget(division: division, limitAmount: 10000000),
-    ]);
-    committees.add(committee);
+    for (final String division in aiDivisions) {
+      if (!committee.budgets.any(
+        (DivisionBudget b) =>
+            b.division.toLowerCase() == division.toLowerCase(),
+      )) {
+        committee.budgets.add(
+          DivisionBudget(division: division, limitAmount: 0),
+        );
+      }
+    }
 
-    final Team team = Team(
-      id: _nextId('team'),
-      name: plan.committeeName,
-      color: teamColors[teams.length % teamColors.length],
+    Team? team =
+        teams.where((Team t) => t.committeeId == committee.id).firstOrNull;
+    if (team == null) {
+      team = Team(
+        id: _nextId('team'),
+        name: committee.name,
+        color: teamColors[teams.length % teamColors.length],
+        members: <String>[
+          for (final GroupMember m in committee.members) m.profileName,
+        ],
+        committeeId: committee.id,
+      );
+      teams.add(team);
+    }
+
+    String realAssignee(Position? owner, String fallbackTitle) {
+      if (owner != null &&
+          owner.personName.trim().toLowerCase() != 'belum diisi') {
+        return owner.personName;
+      }
+      final GroupMember? member = committee.members
+          .where(
+            (GroupMember m) =>
+                owner != null &&
+                m.division.trim().isNotEmpty &&
+                m.division.trim().toLowerCase() ==
+                    owner.division.trim().toLowerCase(),
+          )
+          .firstOrNull;
+      return member?.profileName ?? fallbackTitle;
+    }
+
+    final DateTime eventDay = DateTime(
+      eventDate.year,
+      eventDate.month,
+      eventDate.day,
     );
-    teams.add(team);
-
-    final DateTime eventDay =
-        DateTime(eventDate.year, eventDate.month, eventDate.day);
-    for (final AiTask spec in plan.tasks) {
+    for (final AiTask spec in aiAllowTask ? plan.tasks : <AiTask>[]) {
       final Position? owner = byTitle[spec.positionTitle];
       aiProposals.add(
         AiProposal(
@@ -1905,7 +3074,7 @@ class AppStore extends ChangeNotifier {
           kind: 'tugas',
           title: spec.title,
           division: owner?.division ?? '',
-          assignee: owner?.personName ?? spec.positionTitle,
+          assignee: realAssignee(owner, spec.positionTitle),
           date: eventDay.add(Duration(days: spec.dueOffsetDays)),
           teamId: team.id,
           priority: spec.priority,
@@ -1915,7 +3084,8 @@ class AppStore extends ChangeNotifier {
         ),
       );
     }
-    for (final AiSchedule spec in plan.schedules) {
+    for (final AiSchedule spec
+        in aiAllowSchedule ? plan.schedules : <AiSchedule>[]) {
       aiProposals.add(
         AiProposal(
           id: _nextId('usulan'),
@@ -1933,19 +3103,21 @@ class AppStore extends ChangeNotifier {
       );
     }
     activeCommitteeId = committee.id;
-    actingPositionId = committee.chair?.id;
-    if (committee.chair != null) {
-      final String creatorName = profileName.trim().isNotEmpty
-          ? profileName.trim()
-          : (currentUserName.trim().isNotEmpty
-              ? currentUserName.trim()
-              : 'Pengguna');
-      committee.chair!.personName = creatorName;
-      _ensureCurrentMember(committee, committee.chair!, creatorName);
+    if (!fillExisting) {
+      actingPositionId = committee.chair?.id;
+      if (committee.chair != null) {
+        final String creatorName = profileName.trim().isNotEmpty
+            ? profileName.trim()
+            : (currentUserName.trim().isNotEmpty
+                ? currentUserName.trim()
+                : 'Pengguna');
+        committee.chair!.personName = creatorName;
+        _ensureCurrentMember(committee, committee.chair!, creatorName);
+      }
     }
     _notify(
       'Usulan AI menunggu persetujuan (${plan.source})',
-      '${committee.positions.length} jabatan dibuat; '
+      '${fillExisting ? 'Panitia aktif diisi AI' : '${committee.positions.length} jabatan dibuat'}; '
           '${plan.tasks.length} draft tugas dan '
           '${plan.schedules.length} draft jadwal untuk '
           '"${plan.eventName}" menunggu persetujuan '
@@ -1994,6 +3166,7 @@ class AppStore extends ChangeNotifier {
         body: body,
         date: DateTime.now(),
         kind: kind,
+        committeeId: activeCommittee?.id,
       ),
     );
   }
@@ -2003,6 +3176,7 @@ class AppStore extends ChangeNotifier {
       id: _nextId('team'),
       name: name,
       color: teamColors[teams.length % teamColors.length],
+      committeeId: activeCommittee?.id,
     );
     teams.add(team);
     _notify('Tim baru', 'Tim "$name" berhasil dibuat.', NotifKind.sistem);
@@ -2027,25 +3201,39 @@ class AppStore extends ChangeNotifier {
     required String teamId,
     required DateTime date,
     int startHour = 9,
+    int? startMinute,
     int durationHours = 1,
+    int? durationMinutes,
     String? method,
+    String division = '',
+    String location = '',
+    String pic = '',
+    String speaker = '',
+    SessionStatus sessionStatus = SessionStatus.belum,
   }) {
-    if (!canEditSchedule) return false;
-    schedules.add(
-      ScheduleItem(
-        id: _nextId('jadwal'),
-        title: title,
-        teamId: teamId,
-        date: DateTime(date.year, date.month, date.day),
-        startHour: startHour,
-        durationHours: durationHours,
-        method: method,
-      ),
+    if (activeEventLocked || !canEditSchedule) return false;
+    final ScheduleItem item = ScheduleItem(
+      id: _nextId('jadwal'),
+      title: title,
+      teamId: teamId,
+      date: DateTime(date.year, date.month, date.day),
+      startHour: startHour,
+      startMinute: startMinute,
+      durationHours: durationHours,
+      durationMinutes: durationMinutes,
+      method: method,
+      committeeId: activeCommittee?.id,
+      division: division.trim(),
+      location: location.trim(),
+      pic: pic.trim(),
+      speaker: speaker.trim(),
+      sessionStatus: sessionStatus,
     );
+    schedules.add(item);
     _notify(
       'Jadwal baru',
       '"$title" untuk ${teamName(teamId)} pada '
-          '${formatTanggalSingkat(date)} pukul ${formatJam(startHour)}.',
+          '${formatTanggalSingkat(date)} pukul ${item.startTimeLabel}.',
       NotifKind.jadwal,
     );
     _persistGroupState();
@@ -2053,8 +3241,68 @@ class AppStore extends ChangeNotifier {
     return true;
   }
 
+  /// Edit/geser jadwal (termasuk rundown hari-H); perubahan tercatat.
+  bool updateSchedule({
+    required String id,
+    String? title,
+    String? teamId,
+    DateTime? date,
+    int? startMinute,
+    int? durationMinutes,
+    String? division,
+    String? location,
+    String? pic,
+    String? speaker,
+    SessionStatus? sessionStatus,
+    String changeNote = '',
+  }) {
+    if (activeEventLocked || !canEditSchedule) return false;
+    for (final ScheduleItem item in schedules) {
+      if (item.id != id) continue;
+      if (_committeeClosed(item.committeeId)) return false;
+      final String before =
+          '${formatTanggalSingkat(item.date)} ${item.startTimeLabel}';
+      if (title != null && title.trim().isNotEmpty) item.title = title.trim();
+      if (teamId != null) item.teamId = teamId;
+      if (date != null) {
+        item.date = DateTime(date.year, date.month, date.day);
+      }
+      if (startMinute != null) item.startMinute = startMinute;
+      if (durationMinutes != null && durationMinutes > 0) {
+        item.durationMinutes = durationMinutes;
+      }
+      if (division != null) item.division = division.trim();
+      if (location != null) item.location = location.trim();
+      if (pic != null) item.pic = pic.trim();
+      if (speaker != null) item.speaker = speaker.trim();
+      if (sessionStatus != null) item.sessionStatus = sessionStatus;
+      item.changeHistory.add(
+        '${formatTanggalSingkat(_now())}: $before → '
+        '${formatTanggalSingkat(item.date)} ${item.startTimeLabel} '
+        'oleh $actorName'
+        '${changeNote.trim().isEmpty ? '' : ' (${changeNote.trim()})'}',
+      );
+      _notify(
+        'Jadwal diubah',
+        '"${item.title}" kini ${formatTanggalSingkat(item.date)} '
+            'pukul ${item.startTimeLabel}'
+            '${item.location.isEmpty ? '' : ' di ${item.location}'}.',
+        NotifKind.jadwal,
+      );
+      _persistGroupState();
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
   bool deleteSchedule(String id) {
-    if (!canEditSchedule) return false;
+    if (activeEventLocked || !canEditSchedule) return false;
+    if (schedules.any(
+      (ScheduleItem e) => e.id == id && _committeeClosed(e.committeeId),
+    )) {
+      return false;
+    }
     schedules.removeWhere((ScheduleItem s) => s.id == id);
     _persistGroupState();
     notifyListeners();
@@ -2063,6 +3311,7 @@ class AppStore extends ChangeNotifier {
 
   /// Kembalikan jadwal yang baru dihapus (aksi Urungkan).
   void restoreSchedule(ScheduleItem item, int index) {
+    if (activeEventLocked || _committeeClosed(item.committeeId)) return;
     if (schedules.any((ScheduleItem s) => s.id == item.id)) return;
     schedules.insert(index.clamp(0, schedules.length), item);
     _persistGroupState();
@@ -2076,7 +3325,27 @@ class AppStore extends ChangeNotifier {
     required DateTime due,
     Priority priority = Priority.sedang,
     String? method,
+    String division = '',
+    String description = '',
+    String? positionId,
   }) {
+    if (activeEventLocked) return;
+    // Hubungkan ke anggota panitia bila nama cocok.
+    String? resolvedPositionId = positionId;
+    String resolvedDivision = division.trim();
+    final Committee? committee = activeCommittee;
+    if (committee != null && resolvedPositionId == null) {
+      final GroupMember? member = committee.members
+          .where(
+            (GroupMember m) =>
+                m.profileName.toLowerCase() == assignee.trim().toLowerCase(),
+          )
+          .firstOrNull;
+      if (member != null) {
+        resolvedPositionId = member.positionId;
+        if (resolvedDivision.isEmpty) resolvedDivision = member.division;
+      }
+    }
     tasks.add(
       TaskItem(
         id: _nextId('tugas'),
@@ -2086,6 +3355,10 @@ class AppStore extends ChangeNotifier {
         due: due,
         priority: priority,
         method: method,
+        committeeId: activeCommittee?.id,
+        positionId: resolvedPositionId,
+        division: resolvedDivision,
+        description: description.trim(),
       ),
     );
     _notify(
@@ -2098,10 +3371,50 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Edit tugas tanpa hapus-buat ulang.
+  bool updateTask({
+    required String id,
+    String? title,
+    String? teamId,
+    String? assignee,
+    DateTime? due,
+    Priority? priority,
+    String? division,
+    String? description,
+    String? positionId,
+  }) {
+    if (activeEventLocked) return false;
+    for (final TaskItem task in tasks) {
+      if (task.id != id) continue;
+      if (_committeeClosed(task.committeeId)) return false;
+      if (title != null && title.trim().isNotEmpty) task.title = title.trim();
+      if (teamId != null) task.teamId = teamId;
+      if (assignee != null && assignee.trim().isNotEmpty) {
+        task.assignee = assignee.trim();
+      }
+      if (due != null) task.due = due;
+      if (priority != null) task.priority = priority;
+      if (division != null) task.division = division.trim();
+      if (description != null) task.description = description.trim();
+      if (positionId != null) task.positionId = positionId;
+      _persistGroupState();
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  bool _committeeClosed(String? committeeId) => committees.any(
+        (Committee c) => c.id == committeeId && c.isClosed,
+      );
+
   void setTaskStatus(String id, TaskStatus status) {
+    if (activeEventLocked) return;
     for (final TaskItem task in tasks) {
       if (task.id == id) {
+        if (_committeeClosed(task.committeeId)) return;
         task.status = status;
+        task.completedAt = status == TaskStatus.done ? _now() : null;
         if (status == TaskStatus.done) {
           _notify(
             'Tugas selesai',
@@ -2117,6 +3430,12 @@ class AppStore extends ChangeNotifier {
   }
 
   bool deleteTask(String id) {
+    if (activeEventLocked) return false;
+    if (tasks.any(
+      (TaskItem t) => t.id == id && _committeeClosed(t.committeeId),
+    )) {
+      return false;
+    }
     final int before = tasks.length;
     tasks.removeWhere((TaskItem t) => t.id == id);
     if (tasks.length == before) return false;
@@ -2127,13 +3446,15 @@ class AppStore extends ChangeNotifier {
 
   /// Kembalikan tugas yang baru dihapus (aksi Urungkan).
   void restoreTask(TaskItem item, int index) {
+    if (activeEventLocked || _committeeClosed(item.committeeId)) return;
     if (tasks.any((TaskItem t) => t.id == item.id)) return;
     tasks.insert(index.clamp(0, tasks.length), item);
     _persistGroupState();
     notifyListeners();
   }
 
-  /// Keuangan hanya dapat diubah Bendahara / penerima akses Ketua.
+  /// Keuangan hanya dapat diubah Bendahara/editor pilihan Bendahara
+  /// dengan sesi terbuka. AI tidak pernah mencatat transaksi.
   bool addTransaction({
     required String title,
     required String category,
@@ -2141,20 +3462,52 @@ class AppStore extends ChangeNotifier {
     required bool isIncome,
     DateTime? date,
     String division = '',
+    String payee = '',
+    String paymentMethod = 'Tunai',
+    String receiptNumber = '',
+    String receiptName = '',
+    String? receiptBase64,
+    ProofStatus? proofStatus,
+    String? fundRequestId,
+    String note = '',
   }) {
-    if (!canEditFinance) return false;
-    transactions.insert(
-      0,
-      TransactionItem(
-        id: _nextId('trx'),
-        title: title,
-        category: category,
-        amount: amount,
-        isIncome: isIncome,
-        date: date ?? DateTime.now(),
-        committeeId: activeCommittee?.id,
-        division: division,
-      ),
+    if (activeEventLocked || !canEditFinance || amount <= 0) return false;
+    final TransactionItem item = TransactionItem(
+      id: _nextId('trx'),
+      title: title,
+      category: category,
+      amount: amount,
+      isIncome: isIncome,
+      date: date ?? _now(),
+      committeeId: activeCommittee?.id,
+      division: division.trim(),
+      payee: payee.trim(),
+      paymentMethod: paymentMethod,
+      receiptNumber: receiptNumber.trim(),
+      receiptName: receiptName.trim(),
+      receiptBase64: receiptBase64,
+      proofStatus: proofStatus ??
+          (receiptName.trim().isNotEmpty || (receiptBase64?.isNotEmpty ?? false)
+              ? ProofStatus.terlampir
+              : ProofStatus.belumAda),
+      recordedBy: actorName,
+      fundRequestId: fundRequestId,
+      note: note.trim(),
+    );
+    transactions.insert(0, item);
+    if (fundRequestId != null) {
+      final FundRequest? request = activeCommittee?.fundRequests
+          .where((FundRequest r) => r.id == fundRequestId)
+          .firstOrNull;
+      if (request != null && !request.transactionIds.contains(item.id)) {
+        request.transactionIds.add(item.id);
+      }
+    }
+    _auditFinance(
+      isIncome ? 'catat_pemasukan' : 'catat_pengeluaran',
+      'berhasil',
+      detail: '${item.division.isEmpty ? '-' : item.division}: '
+          '$title ${formatRupiah(amount)}',
     );
     _notify(
       isIncome ? 'Pemasukan tercatat' : 'Pengeluaran tercatat',
@@ -2172,30 +3525,65 @@ class AppStore extends ChangeNotifier {
     required String category,
     required int amount,
     required bool isIncome,
+    DateTime? date,
+    String? division,
+    String? payee,
+    String? paymentMethod,
+    String? receiptNumber,
+    String? receiptName,
+    String? receiptBase64,
+    ProofStatus? proofStatus,
+    String? fundRequestId,
+    String? note,
   }) {
-    if (!canEditFinance) return false;
-    final int index =
-        transactions.indexWhere((TransactionItem t) => t.id == id);
-    if (index < 0) return false;
-    final TransactionItem old = transactions[index];
-    transactions[index] = TransactionItem(
-      id: old.id,
-      title: title,
-      category: category,
-      amount: amount,
-      isIncome: isIncome,
-      date: old.date,
-      committeeId: old.committeeId,
-      division: old.division,
-    );
-    _persistGroupState();
-    notifyListeners();
-    return true;
+    if (activeEventLocked || !canEditFinance || amount <= 0) return false;
+    for (final TransactionItem item in transactions) {
+      if (item.id != id) continue;
+      if (_committeeClosed(item.committeeId)) return false;
+      item
+        ..title = title
+        ..category = category
+        ..amount = amount
+        ..isIncome = isIncome;
+      if (date != null) item.date = date;
+      if (division != null) item.division = division.trim();
+      if (payee != null) item.payee = payee.trim();
+      if (paymentMethod != null) item.paymentMethod = paymentMethod;
+      if (receiptNumber != null) item.receiptNumber = receiptNumber.trim();
+      if (receiptName != null) item.receiptName = receiptName.trim();
+      if (receiptBase64 != null) item.receiptBase64 = receiptBase64;
+      if (proofStatus != null) item.proofStatus = proofStatus;
+      if (fundRequestId != null) item.fundRequestId = fundRequestId;
+      if (note != null) item.note = note.trim();
+      _auditFinance(
+        'ubah_transaksi',
+        'berhasil',
+        detail: '$title ${formatRupiah(amount)}',
+      );
+      _persistGroupState();
+      notifyListeners();
+      return true;
+    }
+    return false;
   }
 
   bool deleteTransaction(String id) {
-    if (!canEditFinance) return false;
+    if (activeEventLocked || !canEditFinance) return false;
+    if (transactions.any(
+      (TransactionItem t) => t.id == id && _committeeClosed(t.committeeId),
+    )) {
+      return false;
+    }
+    final TransactionItem? removed =
+        transactions.where((TransactionItem t) => t.id == id).firstOrNull;
     transactions.removeWhere((TransactionItem t) => t.id == id);
+    if (removed != null) {
+      _auditFinance(
+        'hapus_transaksi',
+        'berhasil',
+        detail: '${removed.title} ${formatRupiah(removed.amount)}',
+      );
+    }
     _persistGroupState();
     notifyListeners();
     return true;
@@ -2203,6 +3591,7 @@ class AppStore extends ChangeNotifier {
 
   /// Kembalikan transaksi yang baru dihapus (aksi Urungkan).
   void restoreTransaction(TransactionItem item, int index) {
+    if (activeEventLocked || _committeeClosed(item.committeeId)) return;
     if (transactions.any((TransactionItem t) => t.id == item.id)) return;
     transactions.insert(index.clamp(0, transactions.length), item);
     _persistGroupState();
@@ -2213,7 +3602,7 @@ class AppStore extends ChangeNotifier {
   /// menjadi satu jadwal dan satu tugas mulai hari ini.
   bool applyMethod(ProjectMethod method, String teamId) {
     // Metode menghasilkan jadwal, jadi mengikuti aturan jadwal.
-    if (!canEditSchedule) return false;
+    if (activeEventLocked || !canEditSchedule) return false;
     final Team? team = teamById(teamId);
     if (team == null) {
       return false;
@@ -2232,6 +3621,7 @@ class AppStore extends ChangeNotifier {
           startHour: 9,
           durationHours: 2,
           method: method.name,
+          committeeId: activeCommittee?.id,
         ),
       );
       tasks.add(
@@ -2243,6 +3633,7 @@ class AppStore extends ChangeNotifier {
           due: start.add(Duration(days: step.durationDays)),
           priority: Priority.sedang,
           method: method.name,
+          committeeId: activeCommittee?.id,
         ),
       );
     }
@@ -2262,7 +3653,7 @@ class AppStore extends ChangeNotifier {
   int checkDueReminders() {
     final DateTime now = DateTime.now();
     int created = 0;
-    for (final TaskItem task in tasks) {
+    for (final TaskItem task in activeTasks) {
       if (task.status == TaskStatus.done) {
         continue;
       }
@@ -2311,7 +3702,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void markAllNotificationsRead() {
-    for (final AppNotification n in notifications) {
+    for (final AppNotification n in activeNotifications) {
       n.read = true;
     }
     _persistGroupState();
@@ -2616,6 +4007,7 @@ class AppStore extends ChangeNotifier {
       eventName: 'Seminar Teknologi 2026',
       eventDate: day(30),
       inviteCode: _uniqueInviteCode(),
+      isSample: true,
     );
     final Map<String, Position> sampleByTitle = <String, Position>{};
     void samplePosition(
@@ -2644,36 +4036,78 @@ class AppStore extends ChangeNotifier {
           positionId: position.id,
           positionTitle: title,
           division: division,
-          isOnline: const <String>{'Alya', 'Bima', 'Dimas', 'Eka', 'Gita'}
-              .contains(person),
+          isOnline: const <String>{
+            'Alya',
+            'Bima',
+            'Dimas',
+            'Eka',
+            'Gita',
+          }.contains(person),
           joinedAt: day(-14 + sampleCommittee.members.length),
         ),
       );
     }
 
     samplePosition('Ketua', 'Alya', CommitteeRole.ketua);
-    samplePosition('Wakil Ketua', 'Bima', CommitteeRole.wakilKetua,
-        parentTitle: 'Ketua');
-    samplePosition('Sekretaris', 'Citra', CommitteeRole.sekretaris,
-        parentTitle: 'Ketua');
-    samplePosition('Bendahara', 'Dimas', CommitteeRole.bendahara,
-        parentTitle: 'Ketua');
-    samplePosition('Koordinator Acara', 'Eka', CommitteeRole.koordinator,
-        division: 'Acara', parentTitle: 'Wakil Ketua');
     samplePosition(
-        'Koordinator Perlengkapan', 'Fajar', CommitteeRole.koordinator,
-        division: 'Perlengkapan', parentTitle: 'Wakil Ketua');
-    samplePosition('Anggota Acara', 'Gita', CommitteeRole.anggota,
-        division: 'Acara', parentTitle: 'Koordinator Acara');
-    samplePosition('Anggota Perlengkapan', 'Hadi', CommitteeRole.anggota,
-        division: 'Perlengkapan', parentTitle: 'Koordinator Perlengkapan');
-    samplePosition('Anggota Humas', 'Intan', CommitteeRole.anggota,
-        division: 'Humas', parentTitle: 'Wakil Ketua');
+      'Wakil Ketua',
+      'Bima',
+      CommitteeRole.wakilKetua,
+      parentTitle: 'Ketua',
+    );
+    samplePosition(
+      'Sekretaris',
+      'Citra',
+      CommitteeRole.sekretaris,
+      parentTitle: 'Ketua',
+    );
+    samplePosition(
+      'Bendahara',
+      'Dimas',
+      CommitteeRole.bendahara,
+      parentTitle: 'Ketua',
+    );
+    samplePosition(
+      'Koordinator Acara',
+      'Eka',
+      CommitteeRole.koordinator,
+      division: 'Acara',
+      parentTitle: 'Wakil Ketua',
+    );
+    samplePosition(
+      'Koordinator Perlengkapan',
+      'Fajar',
+      CommitteeRole.koordinator,
+      division: 'Perlengkapan',
+      parentTitle: 'Wakil Ketua',
+    );
+    samplePosition(
+      'Anggota Acara',
+      'Gita',
+      CommitteeRole.anggota,
+      division: 'Acara',
+      parentTitle: 'Koordinator Acara',
+    );
+    samplePosition(
+      'Anggota Perlengkapan',
+      'Hadi',
+      CommitteeRole.anggota,
+      division: 'Perlengkapan',
+      parentTitle: 'Koordinator Perlengkapan',
+    );
+    samplePosition(
+      'Anggota Humas',
+      'Intan',
+      CommitteeRole.anggota,
+      division: 'Humas',
+      parentTitle: 'Wakil Ketua',
+    );
     sampleCommittee.budgets.addAll(<DivisionBudget>[
       DivisionBudget(division: 'Acara', limitAmount: 15000000),
       DivisionBudget(division: 'Perlengkapan', limitAmount: 10000000),
       DivisionBudget(division: 'Humas', limitAmount: 5000000),
       DivisionBudget(division: 'Konsumsi', limitAmount: 8000000),
+      DivisionBudget(division: 'Dokumentasi', limitAmount: 2000000),
     ]);
     sampleCommittee.fundRequests.addAll(<FundRequest>[
       FundRequest(
@@ -2821,6 +4255,23 @@ class AppStore extends ChangeNotifier {
       ),
     ]);
 
+    // Semua data contoh terikat panitia contoh agar acara nyata bersih.
+    for (final Team team in teams) {
+      team.committeeId = sampleCommittee.id;
+    }
+    for (final ScheduleItem item in schedules) {
+      item.committeeId = sampleCommittee.id;
+    }
+    for (final TaskItem item in tasks) {
+      item.committeeId = sampleCommittee.id;
+    }
+    for (final TransactionItem item in transactions) {
+      item.committeeId ??= sampleCommittee.id;
+      if (item.recordedBy.isEmpty) item.recordedBy = 'Dimas (contoh)';
+    }
+    for (final AppNotification item in notifications) {
+      item.committeeId = sampleCommittee.id;
+    }
     _persistGroupState();
     if (notify) {
       notifyListeners();

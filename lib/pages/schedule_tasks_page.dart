@@ -24,7 +24,7 @@ class SchedulePage extends StatelessWidget {
         PageHeader(
           title: 'Jadwal',
           subtitle: '${upcoming.length} kegiatan mendatang dari '
-              '${store.teams.length} tim',
+              '${store.activeTeams.length} tim',
           actions: <Widget>[
             FilledButton.icon(
               onPressed: store.canEditSchedule
@@ -82,7 +82,7 @@ class SchedulePage extends StatelessWidget {
                                     Theme.of(context).colorScheme.primary,
                                 detail: '${store.teamName(item.teamId)} • '
                                     '${formatTanggalSingkat(item.date)} '
-                                    '${formatJam(item.startHour)}',
+                                    '${item.startTimeLabel}',
                               ),
                           ],
                         ),
@@ -130,9 +130,12 @@ class SchedulePage extends StatelessWidget {
                             ),
                             subtitle: Text(
                               '${formatTanggal(item.date)} • '
-                              '${formatJam(item.startHour)} '
-                              '(${item.durationHours} jam) • '
-                              '${store.teamName(item.teamId)}',
+                              '${item.startTimeLabel}–${item.endTimeLabel} • '
+                              '${store.teamName(item.teamId)}'
+                              '${item.division.isEmpty ? '' : ' • ${item.division}'}'
+                              '${item.location.isEmpty ? '' : ' • ${item.location}'}'
+                              '${item.pic.isEmpty ? '' : ' • PIC ${item.pic}'}'
+                              ' • ${item.sessionStatus.label}',
                             ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -143,6 +146,39 @@ class SchedulePage extends StatelessWidget {
                                     color:
                                         Theme.of(context).colorScheme.primary,
                                   ),
+                                IconButton(
+                                  tooltip: 'Geser -15 menit',
+                                  icon: const Icon(Icons.fast_rewind_outlined),
+                                  onPressed: store.canEditSchedule
+                                      ? () => store.updateSchedule(
+                                            id: item.id,
+                                            startMinute: item.startMinute - 15,
+                                            changeNote: 'geser cepat',
+                                          )
+                                      : null,
+                                ),
+                                IconButton(
+                                  tooltip: 'Geser +15 menit',
+                                  icon: const Icon(Icons.fast_forward_outlined),
+                                  onPressed: store.canEditSchedule
+                                      ? () => store.updateSchedule(
+                                            id: item.id,
+                                            startMinute: item.startMinute + 15,
+                                            changeNote: 'geser cepat',
+                                          )
+                                      : null,
+                                ),
+                                IconButton(
+                                  tooltip: 'Ubah jadwal/rundown',
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: store.canEditSchedule
+                                      ? () => showAddScheduleDialog(
+                                            context,
+                                            store,
+                                            existing: item,
+                                          )
+                                      : null,
+                                ),
                                 IconButton(
                                   tooltip: store.canEditSchedule
                                       ? 'Hapus jadwal'
@@ -184,7 +220,7 @@ class SchedulePage extends StatelessWidget {
       title: 'Hapus jadwal?',
       itemName: item.title,
       detail: '${formatTanggal(item.date)} pukul '
-          '${formatJam(item.startHour)} • ${store.teamName(item.teamId)}.',
+          '${item.startTimeLabel} • ${store.teamName(item.teamId)}.',
     );
     if (!confirmed || !context.mounted) return;
     if (store.deleteSchedule(item.id)) {
@@ -356,7 +392,7 @@ class _TasksPageState extends State<TasksPage> {
 
   Widget _kanbanColumn(BuildContext context, TaskStatus status) {
     final ThemeData theme = Theme.of(context);
-    final List<TaskItem> items = store.tasks
+    final List<TaskItem> items = store.activeTasks
         .where((TaskItem t) => t.status == status && _matches(t))
         .toList()
       ..sort((a, b) => a.due.compareTo(b.due));
@@ -480,6 +516,11 @@ class _TasksPageState extends State<TasksPage> {
                 label: task.priority.label,
                 color: task.priority.color(context),
               ),
+              if (task.division.isNotEmpty)
+                TagChip(
+                  label: task.division,
+                  color: theme.colorScheme.secondary,
+                ),
               if (task.method != null)
                 TagChip(
                   label: task.method!,
@@ -547,7 +588,7 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   Widget _taskList(BuildContext context) {
-    final List<TaskItem> all = store.tasks.where(_matches).toList()
+    final List<TaskItem> all = store.activeTasks.where(_matches).toList()
       ..sort((a, b) => a.due.compareTo(b.due));
     return HoverCard(
       child: Column(
@@ -586,7 +627,9 @@ class _TasksPageState extends State<TasksPage> {
                   ),
                 ),
                 subtitle: Text(
-                  '${task.assignee} • ${store.teamName(task.teamId)} • '
+                  '${task.assignee}'
+                  '${task.division.isEmpty ? '' : ' • ${task.division}'}'
+                  ' • ${store.teamName(task.teamId)} • '
                   '${task.status.label} • tenggat '
                   '${formatTanggalSingkat(task.due)} '
                   '(${labelRelatif(task.due)})',
@@ -597,6 +640,15 @@ class _TasksPageState extends State<TasksPage> {
                     TagChip(
                       label: task.priority.label,
                       color: task.priority.color(context),
+                    ),
+                    IconButton(
+                      tooltip: 'Ubah tugas',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => showAddTaskDialog(
+                        context,
+                        store,
+                        existing: task,
+                      ),
                     ),
                     IconButton(
                       tooltip: 'Hapus tugas',

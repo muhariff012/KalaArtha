@@ -115,7 +115,7 @@ class _TeamMethodsPageState extends State<TeamMethodsPage> {
   // ---------------------------------------------------------------------------
 
   Widget _teamsSection(BuildContext context) {
-    if (store.teams.isEmpty) {
+    if (store.activeTeams.isEmpty) {
       return const HoverCard(
         child: EmptyState(
           icon: Icons.groups,
@@ -138,7 +138,7 @@ class _TeamMethodsPageState extends State<TeamMethodsPage> {
           spacing: 16,
           runSpacing: 16,
           children: <Widget>[
-            for (final Team team in store.teams)
+            for (final Team team in store.activeTeams)
               SizedBox(width: cardWidth, child: _teamCard(context, team)),
           ],
         );
@@ -149,11 +149,12 @@ class _TeamMethodsPageState extends State<TeamMethodsPage> {
   Widget _teamCard(BuildContext context, Team team) {
     final ThemeData theme = Theme.of(context);
     final List<TaskItem> teamTasks =
-        store.tasks.where((TaskItem t) => t.teamId == team.id).toList();
+        store.activeTasks.where((TaskItem t) => t.teamId == team.id).toList();
     final int done =
         teamTasks.where((TaskItem t) => t.status == TaskStatus.done).length;
-    final int scheduleCount =
-        store.schedules.where((ScheduleItem s) => s.teamId == team.id).length;
+    final int scheduleCount = store.activeSchedules
+        .where((ScheduleItem s) => s.teamId == team.id)
+        .length;
     return HoverCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,10 +282,10 @@ class _TeamMethodsPageState extends State<TeamMethodsPage> {
   Widget _theoryCard(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ProjectMethod m = method;
-    final String? applyTeamId =
-        _applyTeamId != null && store.teamById(_applyTeamId!) != null
-            ? _applyTeamId
-            : (store.teams.isNotEmpty ? store.teams.first.id : null);
+    final String? applyTeamId = _applyTeamId != null &&
+            store.teamById(_applyTeamId!) != null
+        ? _applyTeamId
+        : (store.activeTeams.isNotEmpty ? store.activeTeams.first.id : null);
     return HoverCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -403,7 +404,7 @@ class _TeamMethodsPageState extends State<TeamMethodsPage> {
                     value: applyTeamId,
                     decoration: const InputDecoration(labelText: 'Tim'),
                     items: <DropdownMenuItem<String>>[
-                      for (final Team team in store.teams)
+                      for (final Team team in store.activeTeams)
                         DropdownMenuItem<String>(
                           value: team.id,
                           child: Text(team.name),
@@ -628,11 +629,11 @@ class _TeamMethodsPageState extends State<TeamMethodsPage> {
             child: Builder(
               builder: (BuildContext context) {
                 final TaskStatus status = TaskStatus.values[c];
-                final List<TaskItem> items = store.tasks
+                final List<TaskItem> items = store.activeTasks
                     .where((TaskItem t) => t.status == status)
                     .take(4)
                     .toList();
-                final int total = store.tasks
+                final int total = store.activeTasks
                     .where((TaskItem t) => t.status == status)
                     .length;
                 return Container(

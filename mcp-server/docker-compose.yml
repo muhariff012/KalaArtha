@@ -25,5 +25,32 @@ services:
     cap_drop:
       - ALL
 
+  # Server sinkronisasi real-time untuk aplikasi (Pengaturan ->
+  # Integrasi Real-Time). Token dibuat dengan:
+  #   kalaartha-mcp gen-sync-token
+  kalaartha-sync:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kalaartha-mcp:local
+    container_name: kalaartha-sync
+    command: ["sync-serve", "--port", "8787"]
+    ports:
+      - "8787:8787"
+    environment:
+      KALAARTHA_SYNC_DATA_DIR: /data-sync
+      KALAARTHA_SYNC_TOKEN: ${KALAARTHA_SYNC_TOKEN:?Isi token dari gen-sync-token}
+    volumes:
+      - kalaartha-sync-data:/data-sync
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
 volumes:
   kalaartha-data:
+  kalaartha-sync-data:

@@ -75,7 +75,7 @@ class _JoinGroupDialogState extends State<JoinGroupDialog> {
     }
     if (!isValidInviteCode(_code.text)) {
       setState(() {
-        _error = 'Format kode belum tepat. Contoh kode: KALA-7K2QX9. '
+        _error = 'Format kode belum tepat. Contoh kode: KALA-7K2QX9AB. '
             'Periksa kembali huruf dan angkanya.';
       });
       _codeFocus.requestFocus();
@@ -204,11 +204,11 @@ class _JoinGroupDialogState extends State<JoinGroupDialog> {
                       text: newValue.text.toUpperCase(),
                     ),
                   ),
-                  LengthLimitingTextInputFormatter(12),
+                  LengthLimitingTextInputFormatter(16),
                 ],
                 decoration: const InputDecoration(
                   labelText: 'Kode invite grup',
-                  hintText: 'KALA-7K2QX9',
+                  hintText: 'KALA-7K2QX9AB',
                   prefixIcon: Icon(Icons.key_outlined),
                   helperText: 'Huruf kapital otomatis; spasi dan strip boleh '
                       'dilewati.',

@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
 import 'package:kalaartha/design_tokens.dart';
 import 'package:kalaartha/format.dart';
@@ -23,7 +26,7 @@ class NotificationsPage extends StatelessWidget {
         PageHeader(
           title: 'Notifikasi',
           subtitle: '${store.unreadNotifications} belum dibaca dari '
-              '${store.notifications.length} notifikasi',
+              '${store.activeNotifications.length} notifikasi',
           actions: <Widget>[
             OutlinedButton.icon(
               onPressed: () {
@@ -59,7 +62,7 @@ class NotificationsPage extends StatelessWidget {
                 horizontal: 20,
                 vertical: 10,
               ),
-              child: store.notifications.isEmpty
+              child: store.activeNotifications.isEmpty
                   ? const EmptyState(
                       icon: Icons.notifications_none,
                       message: 'Belum ada notifikasi. Notifikasi dibuat saat '
@@ -68,12 +71,12 @@ class NotificationsPage extends StatelessWidget {
                   : Column(
                       children: <Widget>[
                         for (int i = 0;
-                            i < store.notifications.length;
+                            i < store.activeNotifications.length;
                             i++) ...<Widget>[
                           if (i > 0) const Divider(height: 1),
                           _notificationTile(
                             context,
-                            store.notifications[i],
+                            store.activeNotifications[i],
                           ),
                         ],
                       ],
@@ -313,7 +316,11 @@ class SettingsPage extends StatelessWidget {
                         children: <Widget>[
                           Chip(
                             avatar: const Icon(Icons.computer, size: 18),
-                            label: const Text('Mode Lokal'),
+                            label: Text(
+                              store.realtimeEnabled
+                                  ? 'Mode Real-Time'
+                                  : 'Mode Lokal',
+                            ),
                           ),
                           Chip(
                             avatar: const Icon(Icons.person_outline, size: 18),
@@ -328,6 +335,8 @@ class SettingsPage extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 18),
+                _IntegrationSettingsCard(store: store),
                 const SizedBox(height: 18),
                 HoverCard(
                   child: Column(
@@ -365,10 +374,10 @@ class SettingsPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Saat ini ada ${store.teams.length} tim, '
-                        '${store.schedules.length} jadwal, '
-                        '${store.tasks.length} tugas, dan '
-                        '${store.transactions.length} transaksi. Data '
+                        'Saat ini ada ${store.activeTeams.length} tim, '
+                        '${store.activeSchedules.length} jadwal, '
+                        '${store.activeTasks.length} tugas, dan '
+                        '${store.activeTransactions.length} transaksi. Data '
                         'grup, kode invite, anggota, dan jabatan '
                         'tersimpan lokal di perangkat bersama profil '
                         'dan tema. Jadwal, tugas, dan keuangan contoh '
@@ -458,7 +467,7 @@ class SettingsPage extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              'Tentang KalaArtha — versi 1.0.0',
+                              'Tentang KalaArtha — versi 1.1.0',
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                               ),
@@ -805,6 +814,334 @@ class _ReminderSettingsCardState extends State<_ReminderSettingsCard> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Pengaturan integrasi: Real-Time/Database API dan MCP/AI.
+///
+/// Token hanya tersimpan lokal di perangkat, ditampilkan tersamar,
+/// dan tidak masuk ekspor/backup/log. Izin keuangan untuk AI
+/// terkunci permanen dan tidak dapat diaktifkan siapa pun.
+class _IntegrationSettingsCard extends StatefulWidget {
+  const _IntegrationSettingsCard({required this.store});
+
+  final AppStore store;
+
+  @override
+  State<_IntegrationSettingsCard> createState() =>
+      _IntegrationSettingsCardState();
+}
+
+class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
+  late final TextEditingController _syncUrl;
+  late final TextEditingController _syncToken;
+  late final TextEditingController _mcpAddress;
+  late final TextEditingController _mcpToken;
+  bool _mcpBusy = false;
+
+  AppStore get store => widget.store;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncUrl = TextEditingController(text: store.syncUrl);
+    _syncToken = TextEditingController();
+    _mcpAddress = TextEditingController(text: store.mcpAddress);
+    _mcpToken = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _syncUrl.dispose();
+    _syncToken.dispose();
+    _mcpAddress.dispose();
+    _mcpToken.dispose();
+    super.dispose();
+  }
+
+  void _saveSync() {
+    store.updateIntegrationSettings(
+      syncUrl: _syncUrl.text,
+      syncToken: _syncToken.text,
+    );
+    _syncToken.clear();
+  }
+
+  void _saveMcp() {
+    store.updateIntegrationSettings(
+      mcpAddress: _mcpAddress.text,
+      mcpToken: _mcpToken.text,
+    );
+    _mcpToken.clear();
+  }
+
+  Future<void> _testMcp() async {
+    _saveMcp();
+    final String address = store.mcpAddress.trim();
+    if (address.isEmpty) {
+      setState(() {
+        store.mcpStatus =
+            'Mode AI lokal (tanpa server MCP eksternal). Usulan AI '
+            'tetap menunggu persetujuan manusia.';
+      });
+      return;
+    }
+    if (!address.startsWith('http://') && !address.startsWith('https://')) {
+      setState(() {
+        store.mcpStatus =
+            'Konfigurasi perintah tersimpan. Tes koneksi perintah '
+            'stdio dijalankan dari komputer server MCP, bukan dari '
+            'aplikasi ini.';
+      });
+      return;
+    }
+    setState(() => _mcpBusy = true);
+    try {
+      final http.Response response = await http
+          .post(
+            Uri.parse(address),
+            headers: <String, String>{
+              'Content-Type': 'application/json',
+              if (store.mcpToken.isNotEmpty)
+                'Authorization': 'Bearer ${store.mcpToken}',
+            },
+            body: jsonEncode(<String, dynamic>{
+              'jsonrpc': '2.0',
+              'id': 1,
+              'method': 'initialize',
+              'params': <String, dynamic>{
+                'protocolVersion': '2024-11-05',
+                'capabilities': <String, dynamic>{},
+                'clientInfo': <String, dynamic>{
+                  'name': 'KalaArtha',
+                  'version': '1.1.0',
+                },
+              },
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      setState(() {
+        store.mcpStatus = response.statusCode == 200
+            ? 'Server MCP menjawab (initialize OK). AI hanya membuat '
+                'Usulan AI; keuangan tetap ditolak.'
+            : 'Server MCP menjawab ${response.statusCode}.';
+      });
+    } on Object catch (error) {
+      setState(() => store.mcpStatus = 'Tidak terhubung ke MCP: $error');
+    }
+    if (mounted) setState(() => _mcpBusy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Column(
+      children: <Widget>[
+        HoverCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const SectionTitle(
+                title: 'Integrasi Real-Time / Database API',
+                icon: Icons.sync_outlined,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Mode Lokal: semua data di perangkat ini. Mode '
+                'Real-Time: data acara tersinkron antar-perangkat '
+                'lewat server pendamping yang Anda deploy sendiri '
+                '(lihat docs/integrasi-realtime-mcp.md). Cukup salin '
+                'URL + token server ke sini, tes koneksi, lalu '
+                'sinkronkan. Perubahan saat offline masuk antrean '
+                'dan tersinkron saat online lagi.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 14),
+              SegmentedButton<String>(
+                segments: const <ButtonSegment<String>>[
+                  ButtonSegment<String>(
+                    value: 'lokal',
+                    icon: Icon(Icons.computer_outlined),
+                    label: Text('Lokal'),
+                  ),
+                  ButtonSegment<String>(
+                    value: 'realtime',
+                    icon: Icon(Icons.cloud_sync_outlined),
+                    label: Text('Real-Time'),
+                  ),
+                ],
+                selected: <String>{store.syncMode},
+                onSelectionChanged: (Set<String> value) {
+                  _saveSync();
+                  store.updateIntegrationSettings(syncMode: value.first);
+                },
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _syncUrl,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'URL API database/server',
+                  hintText: 'https://server-anda.example:8787',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _syncToken,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: 'API key / token server',
+                  hintText: 'Token tersimpan: ${store.maskedSyncToken}. '
+                      'Isi hanya untuk mengganti.',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Status: ${store.syncStatus}'
+                '${store.syncLastAt == null ? '' : ' • terakhir sinkron ${formatTanggalSingkat(store.syncLastAt!)}'}'
+                '${store.syncPending ? ' • ada antrean offline' : ''}',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: <Widget>[
+                  OutlinedButton.icon(
+                    onPressed: store.syncBusy
+                        ? null
+                        : () async {
+                            _saveSync();
+                            await store.testSyncConnection();
+                          },
+                    icon: const Icon(Icons.network_check_outlined),
+                    label: const Text('Tes Koneksi'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: store.syncBusy
+                        ? null
+                        : () async {
+                            _saveSync();
+                            await store.syncNow();
+                          },
+                    icon: const Icon(Icons.sync),
+                    label: const Text('Sinkronkan Sekarang'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        HoverCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const SectionTitle(
+                title: 'MCP / AI',
+                icon: Icons.smart_toy_outlined,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'AI membantu jadwal, tugas, dan struktur/pembagian '
+                'tim sebagai Usulan AI yang menunggu persetujuan '
+                'Ketua/Koordinator. AI tidak pernah memutuskan '
+                'sendiri.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Aktifkan AI/MCP'),
+                value: store.mcpEnabled,
+                onChanged: (bool value) =>
+                    store.updateIntegrationSettings(mcpEnabled: value),
+              ),
+              TextField(
+                controller: _mcpAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Alamat server MCP (URL) atau perintah',
+                  hintText: 'https://server-anda.example/mcp atau perintah '
+                      'kalaartha-mcp serve',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _mcpToken,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: 'Token MCP',
+                  hintText: 'Token tersimpan: ${store.maskedMcpToken}. '
+                      'Isi hanya untuk mengganti.',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Status MCP: ${store.mcpStatus}',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _mcpBusy ? null : _testMcp,
+                icon: const Icon(Icons.network_check_outlined),
+                label: const Text('Tes Koneksi MCP'),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Izin AI per domain (diatur Ketua/Koordinator):',
+                style: theme.textTheme.titleSmall,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Jadwal / rundown'),
+                value: store.aiAllowSchedule,
+                onChanged: store.mcpEnabled
+                    ? (bool value) => store.updateIntegrationSettings(
+                          aiAllowSchedule: value,
+                        )
+                    : null,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Tugas / pembagian kerja'),
+                value: store.aiAllowTask,
+                onChanged: store.mcpEnabled
+                    ? (bool value) =>
+                        store.updateIntegrationSettings(aiAllowTask: value)
+                    : null,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Struktur / pembagian tim'),
+                value: store.aiAllowStructure,
+                onChanged: store.mcpEnabled
+                    ? (bool value) => store.updateIntegrationSettings(
+                          aiAllowStructure: value,
+                        )
+                    : null,
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  Icons.lock,
+                  color: theme.colorScheme.error,
+                ),
+                title: const Text('Keuangan — DITOLAK untuk AI'),
+                subtitle: const Text(
+                  'Terkunci permanen dan tidak dapat diaktifkan '
+                  'siapa pun, termasuk Ketua. AI tidak bisa membaca, '
+                  'menulis, atau menyetujui keuangan, tidak ada tool '
+                  'MCP keuangan, server menolak keras panggilan '
+                  'keuangan apa pun, dan percobaannya dicatat di '
+                  'audit. Keuangan hanya Bendahara/editor pilihan '
+                  'Bendahara dengan password dari Ketua.',
+                ),
+                trailing: const Switch(value: false, onChanged: null),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

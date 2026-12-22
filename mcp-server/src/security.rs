@@ -16,6 +16,17 @@ use sha2::{Digest, Sha256};
 ///   `KALAARTHA_MCP_TOKEN` harus cocok sebelum identitas diterima.
 ///   Token tidak pernah diterima lewat argumen tool.
 pub fn caller_from_env() -> Result<Caller, String> {
+    // Token MCP wajib: tanpa hash token server menolak jalan,
+    // kecuali operator secara eksplisit memilih mode lokal tanpa
+    // token (KALAARTHA_MCP_ALLOW_NO_TOKEN=1) untuk komputer sendiri.
+    if std::env::var("KALAARTHA_MCP_TOKEN_HASH").is_err()
+        && std::env::var("KALAARTHA_MCP_ALLOW_NO_TOKEN").as_deref() != Ok("1")
+    {
+        return Err(
+            "KALAARTHA_MCP_TOKEN_HASH wajib diisi (SHA-256 hex token MCP).              Untuk pemakaian lokal di komputer sendiri tanpa token,              pasang KALAARTHA_MCP_ALLOW_NO_TOKEN=1 secara sadar."
+                .to_string(),
+        );
+    }
     if let Ok(expected_hash) = std::env::var("KALAARTHA_MCP_TOKEN_HASH") {
         let token = std::env::var("KALAARTHA_MCP_TOKEN")
             .map_err(|_| "Token MCP pengguna belum dipasang.".to_string())?;

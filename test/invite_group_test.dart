@@ -16,7 +16,7 @@ void main() {
       for (int i = 0; i < 100; i++) {
         final String code = generateInviteCode(random);
         expect(code,
-            matches(RegExp(r'^KALA-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$')));
+            matches(RegExp(r'^KALA-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$')));
         expect(code.substring(5).contains(RegExp(r'[01ILO]')), isFalse);
       }
     });

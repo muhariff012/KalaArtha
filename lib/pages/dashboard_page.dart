@@ -27,7 +27,7 @@ class DashboardPage extends StatelessWidget {
       children: <Widget>[
         PageHeader(
           title: 'Beranda',
-          subtitle: '${formatTanggal(now)} • ${store.teams.length} tim • '
+          subtitle: '${formatTanggal(now)} • ${store.activeTeams.length} tim • '
               '${store.urgentTasks.length} tugas aktif',
           actions: <Widget>[
             FilledButton.icon(
@@ -297,7 +297,7 @@ class DashboardPage extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${formatJam(item.startHour)} • '
+                            '${item.startTimeLabel} • '
                             '${store.teamName(item.teamId)}'
                             '${item.method == null ? '' : ' • ${item.method}'}',
                             style: Theme.of(context).textTheme.bodySmall,
@@ -306,7 +306,7 @@ class DashboardPage extends StatelessWidget {
                       ),
                     ),
                     TagChip(
-                      label: '${item.durationHours} jam',
+                      label: '${item.durationMinutes} menit',
                       color: Theme.of(context).colorScheme.primary,
                     ),
                   ],
@@ -318,8 +318,9 @@ class DashboardPage extends StatelessWidget {
   }
 
   Widget _progressCard(BuildContext context) {
-    final int done =
-        store.tasks.where((TaskItem t) => t.status == TaskStatus.done).length;
+    final int done = store.activeTasks
+        .where((TaskItem t) => t.status == TaskStatus.done)
+        .length;
     return HoverCard(
       onTap: () => goTo(2),
       child: Column(
@@ -340,7 +341,7 @@ class DashboardPage extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
-                  '$done dari ${store.tasks.length} tugas selesai',
+                  '$done dari ${store.activeTasks.length} tugas selesai',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
