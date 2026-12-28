@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Discussions and Q&A
+    url: https://github.com/muhariff012/KalaArtha/discussions
+    about: Ask how to use the app, discuss ideas, and other general topics — use Discussions, not an Issue.
+  - name: Contributing guide
+    url: https://github.com/muhariff012/KalaArtha/blob/main/CONTRIBUTING.md
+    about: How to report bugs, suggest features, and send a Pull Request.

@@ -1,28 +1,31 @@
-# Berkontribusi ke KalaArtha
+# Contributing to KalaArtha
 
-Terima kasih sudah mau membantu. KalaArtha adalah aplikasi panitia
-open-source (MIT) yang di-deploy sendiri oleh tiap pengguna di
-perangkat/server mereka — tidak ada layanan pihak ketiga wajib.
+Thank you for helping. KalaArtha is an open-source (MIT) committee app
+that each user deploys themselves on their own device/server — no
+third-party service is required.
 
-## Cara berkontribusi
+## How to contribute
 
-1. **Star ⭐ dan fork** repository ini.
-2. **Laporkan bug / usulkan fitur** lewat tab **Issues**: tulis langkah
-   reproduksi, hasil yang diharapkan, hasil sebenarnya, dan screenshot
-   bila bisa.
-3. **Diskusi** ide lewat tab **Discussions** bila diaktifkan pemilik repo.
-4. **Kirim kode**:
-   - Fork repository, lalu clone fork Anda.
-   - Buat branch baru, misalnya `fix/jadwal-bentrok` atau `fitur/ekspor-baru`.
-   - Lakukan perubahan kecil dan fokus pada satu hal.
-   - Jalankan test (lihat di bawah) sampai lulus.
-   - Push branch ke fork Anda, lalu buka **Pull Request** ke branch `main`
-     repository ini dan jelaskan perubahan Anda.
+1. **Star ⭐ and fork** this repository.
+2. **Report bugs / suggest features** through the **Issues** tab:
+   include reproduction steps, the expected result, the actual
+   result, and a screenshot if you can.
+3. **Discuss** ideas in the **Discussions** tab if the repo owner has
+   enabled it.
+4. **Submit code**:
+   - Fork the repository, then clone your fork.
+   - Create a new branch, for example `fix/schedule-conflict` or
+     `feature/new-export`.
+   - Make small changes focused on one thing.
+   - Run the tests (see below) until they pass.
+   - Push the branch to your fork, then open a **Pull Request** to
+     this repository's `main` branch and explain your change.
 
-## Menjalankan test
+## Running the tests
 
-Requirement netral: Flutter SDK, Git, Rust (via rustup), Android SDK + JDK 17
-untuk APK, Visual Studio C++ hanya untuk build `.exe` lokal.
+Neutral requirements: Flutter SDK, Git, Rust (via rustup), Android
+SDK + JDK 17 for the APK, Visual Studio C++ only for a local `.exe`
+build.
 
 ```bash
 flutter pub get
@@ -31,42 +34,46 @@ flutter test
 cd mcp-server && cargo test
 ```
 
-## Aturan penting
+## Important rules
 
-- **Jangan commit rahasia**: token MCP, password keuangan, file `.env` asli,
-  keystore Android (`.jks`/`.keystore`), dan `android/key.properties`
-  tidak boleh masuk repository. Gunakan `.env.example` untuk contoh nama
-  variabel tanpa nilai asli.
-- **AI tidak boleh menyentuh keuangan.** Jangan menambah tool MCP atau fitur
-  AI untuk transaksi, anggaran, pengajuan dana, atau password keuangan.
-- **Password keuangan hanya untuk Bendahara** dan editor yang dipilih
-  Bendahara. Ketua tidak otomatis punya akses edit keuangan.
-- **Usulan AI menunggu persetujuan manusia** (Ketua/Koordinator) sebelum
-  menjadi jadwal/tugas resmi. AI tidak boleh menyetujui usulannya sendiri.
-- Foto anggota hanya dari profil akun masing-masing.
-- Jangan mengklaim fitur yang belum ada di README/dokumentasi — tulis batas
-  jujurnya (misalnya sinkronisasi multi-perangkat real-time belum ada).
+- **Never commit secrets**: MCP tokens, the finance password, a real
+  `.env` file, Android keystores (`.jks`/`.keystore`), and
+  `android/key.properties` must not enter the repository. Use
+  `.env.example` for variable names without real values.
+- **AI must never touch finance.** Do not add MCP tools or AI
+  features for transactions, budgets, fund requests, or the finance
+  password.
+- **The finance password is only for the Treasurer** and the editors
+  the Treasurer selects. The Chair does not automatically have
+  finance editing access.
+- **AI proposals wait for human approval** (Chair/Coordinator) before
+  becoming official schedules/tasks. AI must not approve its own
+  proposals.
+- Member photos come only from each member's own account profile.
+- Do not claim features that do not exist yet in the README/docs —
+  state the honest limits.
 
-## Collaborator GitHub
+## GitHub collaborators
 
-Collaborator hanya untuk orang yang mengembangkan **kode**, bukan untuk
-memakai aplikasi. Anggota panitia biasa cukup join grup di aplikasi dengan
-kode undangan `KALA-XXXXXX`.
+Collaborators are only for people who develop the **code**, not for
+using the app. Ordinary committee members simply join a group in the
+app with an invite code (`KALA-XXXXXX`).
 
-| Peran | Akses yang disarankan |
+| Role | Suggested access |
 |---|---|
-| Pemilik proyek | Admin |
-| Pengembang inti | Write / Maintain |
-| Peninjau / dokumentasi | Read / Triage |
+| Project owner | Admin |
+| Core developers | Write / Maintain |
+| Reviewers / documentation | Read / Triage |
 
-Pemilik repo menambah collaborator lewat **Settings → Collaborators →
-Add people**, lalu orang tersebut menerima undangannya.
+The repo owner adds collaborators via **Settings → Collaborators →
+Add people**, and that person accepts the invitation.
 
-## Biaya
+## Cost
 
-Memakai dan mengembangkan KalaArtha gratis (MIT). GitHub repository publik
-dan Actions untuk build `.exe`/APK gratis dalam batas wajar GitHub.
-Deploy di komputer/server sendiri gratis selain listrik + internet;
-biaya hanya muncul bila Anda menyewa VPS/domain atau publish resmi ke
-Google Play Store (biaya pendaftaran developer sekali bayar). Rincian
-kisaran perkiraannya ada di bagian **Biaya** pada [README.md](README.md).
+Using and developing KalaArtha is free (MIT). A public GitHub
+repository and Actions builds for the `.exe`/APK are free within
+GitHub's reasonable limits. Deploying on your own computer/server is
+free apart from electricity + internet; costs only appear if you rent
+a VPS/domain or publish officially to the Google Play Store (one-time
+developer registration fee). Estimated ranges are in the **Cost**
+section of [README.md](README.md).

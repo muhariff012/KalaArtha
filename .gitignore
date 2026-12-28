@@ -67,3 +67,9 @@ dist/
 
 # Rust MCP server
 mcp-server/target/
+
+# Hasil compile installer Inno Setup (dibuat di CI/komputer sendiri)
+installer/Output/
+
+# Arsip lokal (screenshot, laporan, file siap-salin) — tidak ikut zip GitHub
+arsip/
