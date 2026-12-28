@@ -109,8 +109,45 @@ jobs:
       - name: Compile installer KalaArtha-Setup.exe
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\kalaartha.iss
+          # Periksa dulu semua file yang dibutuhkan Inno Setup, supaya
+          # error-nya jelas menyebut file yang hilang (bukan pesan umum
+          # "The system cannot find the file specified").
+          $required = @(
+            "installer\kalaartha.iss",
+            "installer\kalaartha.ico",
+            "LICENSE",
+            "build\windows\x64\runner\Release\kalaartha.exe"
+          )
+          $missing = $required | Where-Object { -not (Test-Path $_) }
+          if ($missing) {
+            Write-Host "::error::File berikut tidak ditemukan di repo/hasil build:"
+            $missing | ForEach-Object { Write-Host "::error::  - $_" }
+            Write-Host "Unggah file yang hilang ke root repo (jaga jalur foldernya), commit, lalu jalankan workflow BARU (bukan Re-run)."
+            exit 1
+          }
+          $isccCandidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not $iscc) {
+            Write-Host "::error::ISCC.exe (Inno Setup 6) tidak ditemukan setelah instalasi Chocolatey."
+            exit 1
+          }
+          Write-Host "Memakai Inno Setup: $iscc"
+          New-Item -ItemType Directory -Force installer\Output | Out-Null
+          $iss = (Resolve-Path "installer\kalaartha.iss").Path
+          & $iscc $iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "installer\Output\KalaArtha-Setup.exe")) {
+            Write-Host "::error::Compile selesai tetapi installer\Output\KalaArtha-Setup.exe tidak terbentuk."
+            exit 1
+          }
 
       - name: Unggah installer sebagai artifact
         uses: actions/upload-artifact@v4
