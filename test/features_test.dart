@@ -410,7 +410,7 @@ void main() {
         KalaArthaApp(connectivityChecker: () async => true),
       );
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Mode Lokal (data di perangkat Anda)'), findsOneWidget);
+      expect(find.text('Mode Lokal • data di perangkat'), findsOneWidget);
       expect(find.text('Masuk ke Aplikasi'), findsOneWidget);
 
       await tester.enterText(find.byType(TextFormField).first, 'Alya');

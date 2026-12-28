@@ -14,6 +14,150 @@ import 'package:http/http.dart' as http;
 ///
 /// Token hanya dikirim ke server yang diisi pengguna di Pengaturan,
 /// tidak pernah ditulis ke log/ekspor/backup.
+
+/// Keadaan indikator server real-time yang terlihat pengguna.
+///
+/// Ini berbeda dari status Online/Offline perangkat: perangkat bisa
+/// online, tetapi server KalaArtha tetap belum diatur atau tidak
+/// menjawab.
+enum RealtimeConnectionState {
+  local,
+  notConfigured,
+  notChecked,
+  checking,
+  connected,
+  syncing,
+  pending,
+  disconnected,
+  conflict,
+}
+
+extension RealtimeConnectionStateLabel on RealtimeConnectionState {
+  String get label {
+    switch (this) {
+      case RealtimeConnectionState.local:
+        return 'Mode lokal';
+      case RealtimeConnectionState.notConfigured:
+        return 'Server belum diatur';
+      case RealtimeConnectionState.notChecked:
+        return 'Server belum dites';
+      case RealtimeConnectionState.checking:
+        return 'Memeriksa server…';
+      case RealtimeConnectionState.connected:
+        return 'Server terhubung';
+      case RealtimeConnectionState.syncing:
+        return 'Menyinkronkan…';
+      case RealtimeConnectionState.pending:
+        return 'Menunggu sinkron';
+      case RealtimeConnectionState.disconnected:
+        return 'Server tidak terhubung';
+      case RealtimeConnectionState.conflict:
+        return 'Konflik sinkron';
+    }
+  }
+
+  String get shortLabel {
+    switch (this) {
+      case RealtimeConnectionState.local:
+        return 'Lokal';
+      case RealtimeConnectionState.notConfigured:
+        return 'Belum diatur';
+      case RealtimeConnectionState.notChecked:
+        return 'Belum dites';
+      case RealtimeConnectionState.checking:
+        return 'Memeriksa…';
+      case RealtimeConnectionState.connected:
+        return 'Terhubung';
+      case RealtimeConnectionState.syncing:
+        return 'Sinkron…';
+      case RealtimeConnectionState.pending:
+        return 'Menunggu';
+      case RealtimeConnectionState.disconnected:
+        return 'Putus';
+      case RealtimeConnectionState.conflict:
+        return 'Konflik';
+    }
+  }
+
+  String labelFor(bool english) {
+    if (!english) return label;
+    switch (this) {
+      case RealtimeConnectionState.local:
+        return 'Local mode';
+      case RealtimeConnectionState.notConfigured:
+        return 'Server not set up';
+      case RealtimeConnectionState.notChecked:
+        return 'Server not tested';
+      case RealtimeConnectionState.checking:
+        return 'Checking server…';
+      case RealtimeConnectionState.connected:
+        return 'Server connected';
+      case RealtimeConnectionState.syncing:
+        return 'Syncing…';
+      case RealtimeConnectionState.pending:
+        return 'Waiting to sync';
+      case RealtimeConnectionState.disconnected:
+        return 'Server disconnected';
+      case RealtimeConnectionState.conflict:
+        return 'Sync conflict';
+    }
+  }
+
+  String shortLabelFor(bool english) {
+    if (!english) return shortLabel;
+    switch (this) {
+      case RealtimeConnectionState.local:
+        return 'Local';
+      case RealtimeConnectionState.notConfigured:
+        return 'Not set up';
+      case RealtimeConnectionState.notChecked:
+        return 'Not tested';
+      case RealtimeConnectionState.checking:
+        return 'Checking…';
+      case RealtimeConnectionState.connected:
+        return 'Connected';
+      case RealtimeConnectionState.syncing:
+        return 'Syncing…';
+      case RealtimeConnectionState.pending:
+        return 'Waiting';
+      case RealtimeConnectionState.disconnected:
+        return 'Offline';
+      case RealtimeConnectionState.conflict:
+        return 'Conflict';
+    }
+  }
+}
+
+/// Validasi URL server yang akan menerima token.
+///
+/// HTTPS selalu boleh. HTTP hanya untuk localhost/jaringan lokal
+/// (uji di Wi-Fi sendiri); HTTP ke internet publik ditolak agar
+/// token dan data acara tidak lewat jaringan tanpa enkripsi.
+String? validateServerUrl(String raw) {
+  final String value = raw.trim();
+  if (value.isEmpty) return 'Isi URL server dulu.';
+  final Uri? uri = Uri.tryParse(value);
+  if (uri == null || uri.host.isEmpty) {
+    return 'URL server tidak valid. Contoh: https://server-anda.example:8787';
+  }
+  if (uri.scheme == 'https') return null;
+  if (uri.scheme != 'http') {
+    return 'URL harus diawali https:// (atau http:// untuk jaringan lokal).';
+  }
+  final String host = uri.host.toLowerCase();
+  final bool local = host == 'localhost' ||
+      host.endsWith('.local') ||
+      host == '::1' ||
+      RegExp(r'^127\.\d+\.\d+\.\d+$').hasMatch(host) ||
+      RegExp(r'^10\.\d+\.\d+\.\d+$').hasMatch(host) ||
+      RegExp(r'^192\.168\.\d+\.\d+$').hasMatch(host) ||
+      RegExp(r'^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$').hasMatch(host);
+  if (local) return null;
+  return 'HTTP ke internet publik ditolak demi keamanan token. '
+      'Pakai HTTPS (reverse proxy) untuk server di internet, atau '
+      'http:// hanya untuk localhost/jaringan lokal.';
+}
+
 class SyncApiClient {
   SyncApiClient({
     required this.baseUrl,

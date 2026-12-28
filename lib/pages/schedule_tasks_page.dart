@@ -37,7 +37,7 @@ class SchedulePage extends StatelessWidget {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -137,67 +137,122 @@ class SchedulePage extends StatelessWidget {
                               '${item.pic.isEmpty ? '' : ' • PIC ${item.pic}'}'
                               ' • ${item.sessionStatus.label}',
                             ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                if (item.method != null)
-                                  TagChip(
-                                    label: item.method!,
-                                    color:
-                                        Theme.of(context).colorScheme.primary,
+                            trailing: MediaQuery.sizeOf(context).width < 600
+                                ? PopupMenuButton<String>(
+                                    tooltip: 'Aksi jadwal',
+                                    enabled: store.canEditSchedule,
+                                    onSelected: (String action) {
+                                      if (action == 'mundur') {
+                                        store.updateSchedule(
+                                          id: item.id,
+                                          startMinute: item.startMinute - 15,
+                                          changeNote: 'geser cepat',
+                                        );
+                                      } else if (action == 'maju') {
+                                        store.updateSchedule(
+                                          id: item.id,
+                                          startMinute: item.startMinute + 15,
+                                          changeNote: 'geser cepat',
+                                        );
+                                      } else if (action == 'ubah') {
+                                        showAddScheduleDialog(
+                                          context,
+                                          store,
+                                          existing: item,
+                                        );
+                                      } else if (action == 'hapus') {
+                                        _deleteSchedule(context, item);
+                                      }
+                                    },
+                                    itemBuilder: (BuildContext context) =>
+                                        const <PopupMenuEntry<String>>[
+                                      PopupMenuItem<String>(
+                                        value: 'mundur',
+                                        child: Text('Geser -15 menit'),
+                                      ),
+                                      PopupMenuItem<String>(
+                                        value: 'maju',
+                                        child: Text('Geser +15 menit'),
+                                      ),
+                                      PopupMenuItem<String>(
+                                        value: 'ubah',
+                                        child: Text('Ubah jadwal'),
+                                      ),
+                                      PopupMenuItem<String>(
+                                        value: 'hapus',
+                                        child: Text('Hapus jadwal'),
+                                      ),
+                                    ],
+                                  )
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      if (item.method != null)
+                                        TagChip(
+                                          label: item.method!,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .primary,
+                                        ),
+                                      IconButton(
+                                        tooltip: 'Geser -15 menit',
+                                        icon: const Icon(
+                                            Icons.fast_rewind_outlined),
+                                        onPressed: store.canEditSchedule
+                                            ? () => store.updateSchedule(
+                                                  id: item.id,
+                                                  startMinute:
+                                                      item.startMinute - 15,
+                                                  changeNote: 'geser cepat',
+                                                )
+                                            : null,
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Geser +15 menit',
+                                        icon: const Icon(
+                                            Icons.fast_forward_outlined),
+                                        onPressed: store.canEditSchedule
+                                            ? () => store.updateSchedule(
+                                                  id: item.id,
+                                                  startMinute:
+                                                      item.startMinute + 15,
+                                                  changeNote: 'geser cepat',
+                                                )
+                                            : null,
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Ubah jadwal/rundown',
+                                        icon: const Icon(Icons.edit_outlined),
+                                        onPressed: store.canEditSchedule
+                                            ? () => showAddScheduleDialog(
+                                                  context,
+                                                  store,
+                                                  existing: item,
+                                                )
+                                            : null,
+                                      ),
+                                      IconButton(
+                                        tooltip: store.canEditSchedule
+                                            ? 'Hapus jadwal'
+                                            : 'Terkunci: hanya Koordinator/Ketua '
+                                                'yang dapat menghapus jadwal',
+                                        icon: Icon(
+                                          Icons.delete_outline,
+                                          color: store.canEditSchedule
+                                              ? Theme.of(context)
+                                                  .colorScheme
+                                                  .error
+                                              : Theme.of(context)
+                                                  .colorScheme
+                                                  .outlineVariant,
+                                        ),
+                                        onPressed: store.canEditSchedule
+                                            ? () =>
+                                                _deleteSchedule(context, item)
+                                            : null,
+                                      ),
+                                    ],
                                   ),
-                                IconButton(
-                                  tooltip: 'Geser -15 menit',
-                                  icon: const Icon(Icons.fast_rewind_outlined),
-                                  onPressed: store.canEditSchedule
-                                      ? () => store.updateSchedule(
-                                            id: item.id,
-                                            startMinute: item.startMinute - 15,
-                                            changeNote: 'geser cepat',
-                                          )
-                                      : null,
-                                ),
-                                IconButton(
-                                  tooltip: 'Geser +15 menit',
-                                  icon: const Icon(Icons.fast_forward_outlined),
-                                  onPressed: store.canEditSchedule
-                                      ? () => store.updateSchedule(
-                                            id: item.id,
-                                            startMinute: item.startMinute + 15,
-                                            changeNote: 'geser cepat',
-                                          )
-                                      : null,
-                                ),
-                                IconButton(
-                                  tooltip: 'Ubah jadwal/rundown',
-                                  icon: const Icon(Icons.edit_outlined),
-                                  onPressed: store.canEditSchedule
-                                      ? () => showAddScheduleDialog(
-                                            context,
-                                            store,
-                                            existing: item,
-                                          )
-                                      : null,
-                                ),
-                                IconButton(
-                                  tooltip: store.canEditSchedule
-                                      ? 'Hapus jadwal'
-                                      : 'Terkunci: hanya Koordinator/Ketua '
-                                          'yang dapat menghapus jadwal',
-                                  icon: Icon(
-                                    Icons.delete_outline,
-                                    color: store.canEditSchedule
-                                        ? Theme.of(context).colorScheme.error
-                                        : Theme.of(context)
-                                            .colorScheme
-                                            .outlineVariant,
-                                  ),
-                                  onPressed: store.canEditSchedule
-                                      ? () => _deleteSchedule(context, item)
-                                      : null,
-                                ),
-                              ],
-                            ),
                           ),
                     ],
                   ),
@@ -302,7 +357,7 @@ class _TasksPageState extends State<TasksPage> {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[

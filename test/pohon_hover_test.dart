@@ -45,7 +45,8 @@ void main() {
       // Setiap node jabatan/divisi membawa tooltip ringkasan hover.
       final Finder nodeTooltips = find.byWidgetPredicate(
         (Widget w) =>
-            w is Tooltip && (w.richMessage?.toPlainText() ?? '').contains('Ketua Divisi:'),
+            w is Tooltip &&
+            (w.richMessage?.toPlainText() ?? '').contains('Ketua Divisi:'),
       );
       expect(nodeTooltips, findsWidgets);
 

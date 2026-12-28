@@ -55,6 +55,13 @@ String formatRupiah(int amount) {
   return '${negative ? '-' : ''}Rp$buffer';
 }
 
+/// Contoh: `formatAngkaRupiah(5000000)` -> `5.000.000`.
+///
+/// Dipakai pada kolom "Jumlah (Rp)" LPJ agar mata uang tidak diulang
+/// di setiap baris.
+String formatAngkaRupiah(int amount) =>
+    formatRupiah(amount).replaceFirst('Rp', '');
+
 /// Contoh: `Rp12,5 jt` untuk label ringkas pada grafik.
 String formatRupiahRingkas(int amount) {
   final double abs = amount.abs().toDouble();

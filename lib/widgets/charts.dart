@@ -26,6 +26,7 @@ void _drawText(
     text: TextSpan(
       text: text,
       style: TextStyle(
+        fontFamily: 'Plus Jakarta Sans',
         color: color,
         fontSize: fontSize,
         fontWeight: fontWeight,
@@ -90,23 +91,21 @@ class _CashflowChartState extends State<CashflowChart> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
+        Wrap(
+          spacing: 16,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
             _legendDot(theme.colorScheme.primary, 'Pemasukan'),
-            const SizedBox(width: 16),
             _legendDot(theme.colorScheme.error, 'Pengeluaran'),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                '${namaBulanSingkat(active.month.month)} ${active.month.year}: '
-                '${formatRupiahRingkas(active.income)} masuk • '
-                '${formatRupiahRingkas(active.expense)} keluar • '
-                'selisih ${formatRupiahRingkas(net)}',
-                textAlign: TextAlign.end,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+            Text(
+              '${namaBulanSingkat(active.month.month)} ${active.month.year}: '
+              '${formatRupiahRingkas(active.income)} masuk • '
+              '${formatRupiahRingkas(active.expense)} keluar • '
+              'selisih ${formatRupiahRingkas(net)}',
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
@@ -284,11 +283,11 @@ class _DonutChartState extends State<DonutChart> {
   int get _total =>
       widget.data.fold<int>(0, (int sum, item) => sum + item.total);
 
-  void _pickFromAngle(Offset local) {
+  void _pickFromAngle(Offset local, double chartSize) {
     if (widget.data.isEmpty || _total == 0) {
       return;
     }
-    final Offset center = Offset(widget.size / 2, widget.size / 2);
+    final Offset center = Offset(chartSize / 2, chartSize / 2);
     double angle = math.atan2(local.dy - center.dy, local.dx - center.dx);
     angle += math.pi / 2;
     if (angle < 0) {
@@ -313,18 +312,71 @@ class _DonutChartState extends State<DonutChart> {
     final int selected = _selected.clamp(0, widget.data.length - 1);
     final item = widget.data[selected];
     final double percent = _total == 0 ? 0 : item.total / _total * 100;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    final Widget legend = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        GestureDetector(
-          onTapDown: (TapDownDetails d) => _pickFromAngle(d.localPosition),
+        for (int i = 0; i < widget.data.length; i++)
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _selected = i),
+            child: GestureDetector(
+              onTap: () => setState(() => _selected = i),
+              child: AnimatedContainer(
+                duration: motionDuration(context, 160),
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: i == selected
+                      ? DonutChart.palette[i % DonutChart.palette.length]
+                          .withOpacity(0.13)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color:
+                            DonutChart.palette[i % DonutChart.palette.length],
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(widget.data[i].category)),
+                    Text(
+                      formatRupiah(widget.data[i].total),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool stacked = constraints.maxWidth < 560;
+        final double chartSize =
+            stacked ? math.min(210, constraints.maxWidth) : widget.size;
+        final Widget chart = GestureDetector(
+          onTapDown: (TapDownDetails d) =>
+              _pickFromAngle(d.localPosition, chartSize),
           child: TweenAnimationBuilder<double>(
             tween: Tween<double>(begin: 0, end: 1),
             duration: motionDuration(context, 900),
             curve: Curves.easeOutCubic,
             builder: (BuildContext context, double progress, Widget? child) {
               return CustomPaint(
-                size: Size(widget.size, widget.size),
+                size: Size(chartSize, chartSize),
                 painter: _DonutPainter(
                   data: widget.data,
                   progress: progress,
@@ -338,61 +390,26 @@ class _DonutChartState extends State<DonutChart> {
               );
             },
           ),
-        ),
-        const SizedBox(width: 22),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+        );
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              for (int i = 0; i < widget.data.length; i++)
-                MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  onEnter: (_) => setState(() => _selected = i),
-                  child: GestureDetector(
-                    onTap: () => setState(() => _selected = i),
-                    child: AnimatedContainer(
-                      duration: motionDuration(context, 160),
-                      margin: const EdgeInsets.only(bottom: 6),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: i == selected
-                            ? DonutChart.palette[i % DonutChart.palette.length]
-                                .withOpacity(0.13)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: DonutChart
-                                  .palette[i % DonutChart.palette.length],
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(child: Text(widget.data[i].category)),
-                          Text(
-                            formatRupiah(widget.data[i].total),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              Center(child: chart),
+              const SizedBox(height: 12),
+              legend,
             ],
-          ),
-        ),
-      ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            chart,
+            const SizedBox(width: 22),
+            Expanded(child: legend),
+          ],
+        );
+      },
     );
   }
 }
@@ -1308,26 +1325,31 @@ class _GanttChartState extends State<GanttChart> {
     if (widget.bars.isEmpty) {
       return const Text('Belum ada batang garis waktu.');
     }
+    final bool phone = MediaQuery.sizeOf(context).width < 600;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         // Skala hari.
         Row(
           children: <Widget>[
-            const SizedBox(width: 232),
+            if (!phone) const SizedBox(width: 232),
             Expanded(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  for (int d = 0; d <= widget.totalDays; d += 5)
-                    Text(
-                      widget.startDate == null
-                          ? 'Hari ${d + 1}'
-                          : formatTanggalSingkat(
-                              widget.startDate!.add(Duration(days: d)),
-                            ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                  for (int d = 0; d <= widget.totalDays; d += phone ? 10 : 5)
+                    Flexible(
+                      child: Text(
+                        widget.startDate == null
+                            ? 'Hari ${d + 1}'
+                            : formatTanggalSingkat(
+                                widget.startDate!.add(Duration(days: d)),
+                              ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                 ],
@@ -1336,7 +1358,8 @@ class _GanttChartState extends State<GanttChart> {
           ],
         ),
         const SizedBox(height: 8),
-        for (int i = 0; i < widget.bars.length; i++) _row(context, i),
+        for (int i = 0; i < widget.bars.length; i++)
+          _row(context, i, phone: phone),
         if (_selected >= 0 && _selected < widget.bars.length) ...<Widget>[
           const SizedBox(height: 10),
           AnimatedSwitcher(
@@ -1357,122 +1380,130 @@ class _GanttChartState extends State<GanttChart> {
     );
   }
 
-  Widget _row(BuildContext context, int index) {
+  Widget _row(BuildContext context, int index, {required bool phone}) {
     final GanttBar bar = widget.bars[index];
     final ThemeData theme = Theme.of(context);
     final bool selected = index == _selected;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: <Widget>[
-          SizedBox(
-            width: 232,
-            child: Tooltip(
-              message: bar.detail.isEmpty
-                  ? bar.label
-                  : '${bar.label} — ${bar.detail}',
-              child: Text(
-                bar.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                  fontSize: 13,
+    final Widget label = SizedBox(
+      width: phone ? null : 232,
+      child: Tooltip(
+        message:
+            bar.detail.isEmpty ? bar.label : '${bar.label} — ${bar.detail}',
+        child: Text(
+          bar.label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+    final Widget track = LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double dayWidth = constraints.maxWidth / widget.totalDays;
+        final double left = bar.startOffsetDays * dayWidth;
+        final double width = math.max(
+          14,
+          bar.durationDays * dayWidth - 3,
+        );
+        return SizedBox(
+          height: 26,
+          child: Stack(
+            children: <Widget>[
+              // Latar rel + garis hari ini.
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.onSurface.withOpacity(
+                      0.045,
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (BuildContext context, BoxConstraints constraints) {
-                final double dayWidth = constraints.maxWidth / widget.totalDays;
-                final double left = bar.startOffsetDays * dayWidth;
-                final double width = math.max(
-                  14,
-                  bar.durationDays * dayWidth - 3,
-                );
-                return SizedBox(
-                  height: 26,
-                  child: Stack(
-                    children: <Widget>[
-                      // Latar rel + garis hari ini.
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.onSurface.withOpacity(
-                              0.045,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+              Positioned(
+                left: widget.todayOffset * dayWidth,
+                top: 0,
+                bottom: 0,
+                child: Container(
+                  width: 2,
+                  color: theme.colorScheme.error.withOpacity(0.7),
+                ),
+              ),
+              Positioned(
+                left: left,
+                top: 3,
+                child: Tooltip(
+                  message: bar.detail.isEmpty
+                      ? bar.label
+                      : '${bar.label} — ${bar.detail}',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    onEnter: (_) => setState(() => _selected = index),
+                    child: GestureDetector(
+                      onTap: () => setState(() => _selected = index),
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(begin: 0, end: width),
+                        duration: Duration(
+                          milliseconds: 650 + index * 90,
                         ),
-                      ),
-                      Positioned(
-                        left: widget.todayOffset * dayWidth,
-                        top: 0,
-                        bottom: 0,
-                        child: Container(
-                          width: 2,
-                          color: theme.colorScheme.error.withOpacity(0.7),
-                        ),
-                      ),
-                      Positioned(
-                        left: left,
-                        top: 3,
-                        child: Tooltip(
-                          message: bar.detail.isEmpty
-                              ? bar.label
-                              : '${bar.label} — ${bar.detail}',
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            onEnter: (_) => setState(() => _selected = index),
-                            child: GestureDetector(
-                              onTap: () => setState(() => _selected = index),
-                              child: TweenAnimationBuilder<double>(
-                                tween: Tween<double>(begin: 0, end: width),
-                                duration: Duration(
-                                  milliseconds: 650 + index * 90,
-                                ),
-                                curve: Curves.easeOutCubic,
-                                builder: (
-                                  BuildContext context,
-                                  double animatedWidth,
-                                  Widget? child,
-                                ) {
-                                  return Container(
-                                    width: animatedWidth,
-                                    height: 20,
-                                    decoration: BoxDecoration(
-                                      color: bar.color.withOpacity(
-                                        selected ? 1 : 0.78,
-                                      ),
-                                      borderRadius: BorderRadius.circular(7),
-                                      boxShadow: selected
-                                          ? <BoxShadow>[
-                                              BoxShadow(
-                                                color: bar.color.withOpacity(
-                                                  0.45,
-                                                ),
-                                                blurRadius: 10,
-                                                offset: const Offset(0, 3),
-                                              ),
-                                            ]
-                                          : null,
-                                    ),
-                                  );
-                                },
+                        curve: Curves.easeOutCubic,
+                        builder: (
+                          BuildContext context,
+                          double animatedWidth,
+                          Widget? child,
+                        ) {
+                          return Container(
+                            width: animatedWidth,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              color: bar.color.withOpacity(
+                                selected ? 1 : 0.78,
                               ),
+                              borderRadius: BorderRadius.circular(7),
+                              boxShadow: selected
+                                  ? <BoxShadow>[
+                                      BoxShadow(
+                                        color: bar.color.withOpacity(
+                                          0.45,
+                                        ),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ]
+                                  : null,
                             ),
-                          ),
-                        ),
+                          );
+                        },
                       ),
-                    ],
+                    ),
                   ),
-                );
-              },
-            ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
+    );
+    return Padding(
+      padding: EdgeInsets.only(bottom: phone ? 14 : 8),
+      child: phone
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                label,
+                const SizedBox(height: 5),
+                track,
+              ],
+            )
+          : Row(
+              children: <Widget>[
+                label,
+                Expanded(child: track),
+              ],
+            ),
     );
   }
 }

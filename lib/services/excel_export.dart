@@ -5,6 +5,7 @@ import '../committee.dart';
 import '../format.dart';
 import '../models.dart';
 import '../state.dart' show FinanceAuditEntry;
+import 'lpj_keuangan.dart';
 
 /// Satu sheet Excel: baris pertama dianggap header.
 class ExcelSheet {
@@ -212,6 +213,7 @@ Uint8List buildFinanceWorkbook({
   required List<TransactionItem> transactions,
   required List<FundRequest> fundRequests,
   List<FinanceAuditEntry> auditLog = const <FinanceAuditEntry>[],
+  bool english = false,
 }) {
   final int income = transactions
       .where((TransactionItem t) => t.isIncome)
@@ -260,6 +262,28 @@ Uint8List buildFinanceWorkbook({
     ..sort((TransactionItem a, TransactionItem b) => a.date.compareTo(b.date));
   return buildXlsx(<ExcelSheet>[
     ExcelSheet(name: 'Ringkasan', rows: summary),
+    ExcelSheet(
+      name: english ? 'Financial Report' : 'LPJ Keuangan',
+      rows: <List<Object?>>[
+        <Object?>[
+          english ? 'Category' : 'Kategori',
+          english ? 'Description' : 'Uraian',
+          english ? 'Amount (IDR)' : 'Jumlah (Rp)',
+          english ? 'Notes' : 'Keterangan',
+        ],
+        for (final LpjKeuanganRow row in buildLpjKeuanganRows(
+          transactions,
+          remainingFundNote: committee.remainingFundDecision,
+          english: english,
+        ))
+          <Object?>[
+            row.kategori,
+            row.uraian,
+            row.jumlah,
+            row.keterangan,
+          ],
+      ],
+    ),
     ExcelSheet(
       name: 'Transaksi',
       rows: <List<Object?>>[

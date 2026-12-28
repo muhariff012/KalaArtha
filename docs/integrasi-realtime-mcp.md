@@ -1,5 +1,11 @@
 # Integrasi Real-Time / Database API & MCP/AI
 
+> Baru pertama kali? Mulai dari
+> [PANDUAN-SERVER-REALTIME.md](PANDUAN-SERVER-REALTIME.md), yang
+> menjelaskan langkah server, URL/token, indikator **Server
+> terhubung**, perangkat kedua, dan pemecahan masalah dengan bahasa
+> sederhana. Dokumen ini adalah ringkasan teknis dan kontrak API.
+
 KalaArtha tetap **self-deploy**: tidak ada server pusat dan tidak ada
 database yang wajib. Ada dua mode di **Pengaturan → Integrasi
 Real-Time / Database API**:

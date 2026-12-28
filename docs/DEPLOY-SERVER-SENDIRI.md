@@ -29,11 +29,14 @@ langsung ke internet sebagai layanan HTTP.
 
 ## Batas yang Perlu Diketahui
 
-- Sinkronisasi multi-perangkat real-time **belum tersedia**.
-- Kode invite bekerja untuk grup yang tersimpan di perangkat yang sama.
-- Data aplikasi Flutter dan data server MCP saat ini masih terpisah.
-- Berbagi antar-perangkat dilakukan lewat ekspor Excel keuangan, gambar
-  struktur organisasi, atau berkas backup yang Anda kirim sendiri.
+- Sinkronisasi multi-perangkat tersedia lewat mode `sync-serve` pada
+  binary yang sama: isi URL + token di Pengaturan aplikasi, lalu
+  Sinkronkan Sekarang. Sinkron berjalan saat aplikasi aktif (bukan
+  push latar belakang), dan penghapusan data belum menyebar otomatis.
+- HTTP hanya untuk localhost/jaringan lokal; server di internet wajib
+  HTTPS lewat reverse proxy. Aplikasi menolak HTTP publik.
+- Data aplikasi Flutter/sync dan data server MCP saat ini masih terpisah;
+  usulan MCP yang disetujui belum otomatis muncul di aplikasi.
 - AI hanya mengusulkan jadwal, tugas, pembagian tim, dan struktur.
   Manusia menyetujui. AI tidak dapat mengakses keuangan atau password.
 

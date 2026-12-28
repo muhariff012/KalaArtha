@@ -57,7 +57,7 @@ class AiProposalsPage extends StatelessWidget {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -82,10 +82,11 @@ class AiProposalsPage extends StatelessWidget {
                                   'Koordinator.',
                         ),
                       ),
-                      TagChip(
-                        label: '${pending.length} menunggu persetujuan',
-                        color: AppColors.warning,
-                      ),
+                      if (MediaQuery.sizeOf(context).width >= 600)
+                        TagChip(
+                          label: '${pending.length} menunggu persetujuan',
+                          color: AppColors.warning,
+                        ),
                     ],
                   ),
                 ),
@@ -319,9 +320,11 @@ class AiProposalsPage extends StatelessWidget {
                     size: 32,
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    'Ketua Divisi ${proposal.division}: '
-                    '${headMember?.profileName ?? head.personName}',
+                  Expanded(
+                    child: Text(
+                      'Ketua Divisi ${proposal.division}: '
+                      '${headMember?.profileName ?? head.personName}',
+                    ),
                   ),
                 ],
               ),
@@ -342,7 +345,7 @@ class AiProposalsPage extends StatelessWidget {
               children: <Widget>[
                 if (canReassign && candidates.isNotEmpty)
                   SizedBox(
-                    width: 280,
+                    width: MediaQuery.sizeOf(context).width < 600 ? 326 : 280,
                     child: DropdownButtonFormField<String>(
                       isExpanded: true,
                       initialValue: candidates.any(
@@ -397,10 +400,12 @@ class AiProposalsPage extends StatelessWidget {
                         color: theme.colorScheme.error,
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        'Geser hanya oleh Ketua Divisi '
-                        '${proposal.division}',
-                        style: theme.textTheme.bodySmall,
+                      Flexible(
+                        child: Text(
+                          'Geser hanya oleh Ketua Divisi '
+                          '${proposal.division}',
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ),
                     ],
                   ),

@@ -61,12 +61,12 @@ fn print_help() {
          \x20 kalaartha-mcp setup-password\n\
          \x20 kalaartha-mcp change-password\n\
          \x20 kalaartha-mcp reset-password\n\
-         \x20 kalaartha-mcp unlock --user-id ID_BENDAHARA_ATAU_EDITOR\n\
+         \x20 kalaartha-mcp unlock --user-id ID_KETUA_ATAU_KOORDINATOR_ATAU_EDITOR\n\
          \x20 kalaartha-mcp lock\n\
          \x20 kalaartha-mcp status\n\
          \x20 kalaartha-mcp proposals\n\
-         \x20 kalaartha-mcp approve --proposal ID_USULAN --approver ID_BENDAHARA\n\
-         \x20 kalaartha-mcp reject --proposal ID_USULAN --approver ID_BENDAHARA\n\
+         \x20 kalaartha-mcp approve --proposal ID_USULAN --approver ID_KETUA_ATAU_KOORDINATOR\n\
+         \x20 kalaartha-mcp reject --proposal ID_USULAN --approver ID_KETUA_ATAU_KOORDINATOR\n\
          \x20 kalaartha-mcp appoint-treasurer --ketua-id ID --member-id ID\n\
          \x20 kalaartha-mcp set-finance-editor --bendahara-id ID --member-id ID --enabled true\n\n\
          Password hanya dimasukkan manusia lewat terminal ini. AI tidak \
@@ -538,5 +538,5 @@ fn sync_serve(args: &[String]) -> Result<(), String> {
         }
         index += 1;
     }
-    kalaartha_mcp::sync::SyncServer::from_env()?.serve(port)
+    std::sync::Arc::new(kalaartha_mcp::sync::SyncServer::from_env()?).serve(port)
 }

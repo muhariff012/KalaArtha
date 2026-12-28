@@ -135,7 +135,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
               child: HoverCard(

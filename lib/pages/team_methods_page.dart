@@ -46,7 +46,7 @@ class _TeamMethodsPageState extends State<TeamMethodsPage> {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -396,11 +396,58 @@ class _TeamMethodsPageState extends State<TeamMethodsPage> {
               icon: const Icon(Icons.group_add),
               label: const Text('Buat tim dulu'),
             )
+          else if (MediaQuery.sizeOf(context).width < 600)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  value: applyTeamId,
+                  decoration: const InputDecoration(labelText: 'Tim'),
+                  items: <DropdownMenuItem<String>>[
+                    for (final Team team in store.activeTeams)
+                      DropdownMenuItem<String>(
+                        value: team.id,
+                        child: Text(
+                          team.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (String? v) {
+                    setState(() => _applyTeamId = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  onPressed: store.canEditSchedule
+                      ? () {
+                          store.applyMethod(m, applyTeamId);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Metode ${m.name} diterapkan ke '
+                                '${store.teamName(applyTeamId)}: '
+                                '${m.steps.length} jadwal + ${m.steps.length} '
+                                'tugas dibuat.',
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
+                  icon: Icon(
+                    store.canEditSchedule ? Icons.play_arrow : Icons.lock,
+                  ),
+                  label: const Text('Terapkan'),
+                ),
+              ],
+            )
           else
             Row(
               children: <Widget>[
                 Expanded(
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
                     value: applyTeamId,
                     decoration: const InputDecoration(labelText: 'Tim'),
                     items: <DropdownMenuItem<String>>[

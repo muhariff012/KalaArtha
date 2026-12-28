@@ -1,293 +1,315 @@
 # KalaArtha
 
-<p align="center"><img src="assets/logo.png" alt="Logo KalaArtha" width="140"></p>
+<p align="center"><img src="assets/logo.png" alt="KalaArtha logo" width="140"></p>
 
-<p align="center"><strong>Jadwal, keuangan, dan manajemen panitia lokal — deploy sendiri, data milik Anda.</strong></p>
+<p align="center"><strong>Local committee schedules, finance, and project management — self-hosted, with your data under your control.</strong></p>
 
 <p align="center">
-  Grup panitia dengan kode invite · Struktur jabatan berbentuk pohon ·
-  Jadwal dari Koordinator · Keuangan milik Bendahara ·
-  AI lewat server MCP Rust
+  Committee groups with invite codes · Tree-shaped organization chart ·
+  Coordinator-owned schedules · Treasurer-owned finance ·
+  AI through a Rust MCP server
 </p>
 
-KalaArtha adalah aplikasi berbahasa Indonesia untuk kepanitiaan
-acara dan tim proyek. Setiap orang bisa **membuat grup panitia**, mengundang
-anggota dengan **kode invite**, melihat **siapa saja yang sudah bergabung**
-beserta nama profil dan status jabatannya, menyusun **jadwal** dan **tugas**,
-serta mengelola **keuangan** dengan aturan yang tegas: keuangan hanya diatur
-oleh **Bendahara** dan orang-orang yang dipilih Bendahara, dilindungi
-**password keuangan yang dibuat Ketua saat membuat project acara**
-dan hanya diberikan kepada Bendahara/tim keuangan. **AI dilarang
-mengakses keuangan**.
+KalaArtha is an app for event committees and project teams. Anyone can
+**create a committee group**, invite members with an **invite code**, see
+**who has joined** together with profile names and positions, plan
+**schedules** and **tasks**, and manage **finance** under strict rules:
+finance belongs to the **Treasurer** and the editors selected by the
+Treasurer, protected by a **finance password created by the Chair when the
+event project is created** and shared only with the Treasurer/finance team.
+**AI is prohibited from accessing finance.**
 
-Nama *KalaArtha* berasal dari kata *kala* (waktu) dan *artha* (harta/nilai):
-mengelola waktu dan keuangan tim dalam satu tempat.
+The name *KalaArtha* combines *kala* (time) and *artha* (wealth/value):
+managing a team's time and finance in one place.
 
-## Screenshot
+## Language
 
-![Beranda KalaArtha](docs/screenshots/beranda.png)
+Open **Settings → Appearance & Language** to switch between
+**Bahasa Indonesia** and **English**. The choice is saved on the device and
+applies immediately. Navigation, Settings, the real-time server guide and
+indicator, Finance headings, and the Financial Report follow the selected
+language. User-entered data is never translated automatically. Some long
+domain explanations and help/glossary text may still be in Bahasa Indonesia
+while translation coverage is expanded.
 
-| Kode invite grup | Anggota grup & status jabatan |
+## Screenshots
+
+![KalaArtha home](docs/screenshots/beranda.png)
+
+| Group invite code | Group members and positions |
 |---|---|
-| ![Kode invite grup](docs/screenshots/kode-invite-grup.png) | ![Anggota grup](docs/screenshots/anggota-grup.png) |
+| ![Group invite code](docs/screenshots/kode-invite-grup.png) | ![Group members](docs/screenshots/anggota-grup.png) |
 
-| Struktur panitia | Keuangan |
+| Committee structure | Finance |
 |---|---|
-| ![Struktur panitia](docs/screenshots/panitia.png) | ![Keuangan](docs/screenshots/keuangan.png) |
+| ![Committee structure](docs/screenshots/panitia.png) | ![Finance](docs/screenshots/keuangan.png) |
 
-![Pohon jabatan dengan hover detail divisi](docs/screenshots/pohon-hover-divisi.png)
+![Organization tree with division hover details](docs/screenshots/pohon-hover-divisi.png)
 
-| Bendahara memilih editor keuangan | Buka kunci keuangan |
+| Treasurer selects finance editors | Unlock finance |
 |---|---|
-| ![Bendahara memilih editor](docs/screenshots/bendahara-memilih-editor.png) | ![Buka kunci keuangan](docs/screenshots/buka-kunci-keuangan.png) |
+| ![Treasurer selects editors](docs/screenshots/bendahara-memilih-editor.png) | ![Unlock finance](docs/screenshots/buka-kunci-keuangan.png) |
 
-| Onboarding | Tim & Metode |
+| Onboarding | Teams & Methods |
 |---|---|
-| ![Onboarding](docs/screenshots/onboarding.png) | ![Tim dan metode Waterfall](docs/screenshots/tim-metode-waterfall.png) |
+| ![Onboarding](docs/screenshots/onboarding.png) | ![Teams and Waterfall method](docs/screenshots/tim-metode-waterfall.png) |
 
-## Fitur Utama
+## Main Features
 
-### Grup panitia & kode invite
+### Committee groups and invite codes
 
-- Siapa pun dapat membuat grup panitia baru; pembuat grup menjadi **Ketua**.
-- Setiap grup punya **kode invite** unik berformat `KALA-XXXXXX` yang mudah
-  dibagikan. Ada tombol **Salin Kode**, dan Ketua dapat membuat kode baru
-  bila kode lama bocor — kode lama langsung tidak berlaku.
-- Anggota baru bergabung lewat menu **Gabung Grup** (tersedia di onboarding,
-  halaman masuk, dan halaman Panitia). Nama anggota otomatis diambil dari
-  **nama profil** mereka, dan mereka masuk sebagai **Anggota**.
-- Kode yang salah ditolak dengan pesan yang jelas, dan bergabung dua kali
-  dicegah.
-- **Daftar Anggota Grup** menampilkan foto profil atau inisial berwarna,
-  nama dari profil, **status jabatan** (Ketua, Wakil Ketua, Sekretaris,
-  Bendahara, Koordinator, Anggota), jabatan struktur, indikator
-  online/offline, dan tanda **Anda** untuk diri sendiri. Ketua dapat
-  mengubah jabatan dan menunjuk Bendahara dari daftar ini.
+- Anyone can create a new committee group; the creator becomes the **Chair**.
+- Every group has a unique invite code in the `KALA-XXXXXX` format. The app
+  provides **Copy Code**, and the Chair can generate a new code if the old
+  one leaks; the old code stops working immediately.
+- New members join through **Join Group** (available during onboarding, on
+  the sign-in page, and on the Committee page). Their member name comes from
+  their **profile name**, and they join as a **Member**.
+- Incorrect codes are rejected with a clear message, and joining twice is
+  prevented.
+- The **Group Members** list shows a profile photo or colored initials,
+  profile name, **position** (Chair, Vice Chair, Secretary, Treasurer,
+  Coordinator, Member), organization position, online/offline status, and a
+  **You** marker for the current user. The Chair can change positions and
+  appoint the Treasurer from this list.
 
-### Struktur panitia berbentuk pohon
+### Tree-shaped committee structure
 
-- **Pohon dibangun otomatis dari akun anggota** yang sudah bergabung:
-  Ketua di puncak, lalu wakil, sekretaris, bendahara, ketua divisi
-  (koordinator), dan anggota divisi di bawah ketua divisinya. Akun yang
-  join dan diberi jabatan/divisi langsung muncul di cabang yang benar;
-  mengubah jabatan/divisi anggota langsung memindahkan node-nya.
-  Anggota yang belum diberi divisi tampil pada kelompok **Belum Ada
-  Divisi**, bukan hilang. Pohon tidak perlu digambar manual.
-- **Foto pada node dan hover hanya dari foto profil** orangnya —
-  terutama foto profil ketua divisi. Tidak ada upload foto divisi
-  terpisah; setiap orang mengganti fotonya lewat halaman Profil dan
-  pohon/hover otomatis mengikuti. Belum ada foto profil berarti tampil
-  inisial berwarna.
-- **Alert ketua divisi kosong**: divisi yang mempunyai anggota/tugas
-  tetapi belum ada ketua divisinya ditandai ikon peringatan dan teks
-  "Belum ada ketua divisi" pada pohon, banner di halaman Panitia, dan
-  notifikasi untuk Ketua. Dari banner itu Ketua dapat langsung menunjuk
-  ketua divisi; alert hilang otomatis sesudahnya.
-- **Arahkan kursor (hover)** ke tiap jabatan/divisi pada pohon untuk
-  melihat foto profil dan nama ketua divisi, jumlah tugas divisi,
-  tenggat terdekat, dan progres penyelesaian. Hover ke tiap tugas pada
-  detail jabatan menampilkan ketua divisi, penanggung jawab tugas,
-  status, prioritas, dan tenggatnya. Semua tetap dapat diakses lewat
-  klik dan fokus keyboard.
-- Setiap jabatan dilengkapi penjelasan tugasnya, ikon divisi, dan pembagian
-  tugas per jabatan.
+- The **tree is generated automatically from joined member accounts**: Chair
+  at the top, followed by vice chair, secretary, treasurer, division heads
+  (coordinators), and division members under their division head. Assigning
+  a position/division immediately places the account on the correct branch.
+  Members without a division appear under **No Division Yet** instead of
+  disappearing. The tree does not need to be drawn manually.
+- **Photos on nodes and hover cards come only from each person's profile
+  photo**, especially the division head's profile photo. There is no
+  separate division-photo upload; each person changes their photo on the
+  Profile page and the tree/hover card follows automatically. Colored
+  initials are shown when no profile photo exists.
+- **Empty division-head alerts**: a division with members/tasks but no
+  division head is marked on the tree, in a Committee-page banner, and in a
+  notification for the Chair. The Chair can appoint a division head from
+  the banner; the alert disappears automatically afterward.
+- **Hover** over a position/division in the tree to see the division head's
+  profile photo and name, division task count, nearest deadline, and
+  completion progress. Hovering over a task in position details shows the
+  division head, assignee, status, priority, and deadline. The same details
+  remain available through click and keyboard focus.
+- Every position includes a responsibility description, division icon, and
+  task breakdown.
 
-### Jadwal dari Koordinator
+### Coordinator-owned schedules
 
-- Jadwal hanya dapat dibuat dan diubah oleh **Koordinator** atau **Ketua**;
-  anggota lain melihat jadwal yang sudah ditetapkan.
-- Ada pemeriksaan konflik jadwal, tampilan Gantt dengan tanggal nyata, dan
-  pengingat tenggat.
-- Tombol yang terkunci selalu menampilkan alasannya, bukan sekadar nonaktif.
+- Schedules can be created and changed only by a **Coordinator** or **Chair**;
+  other members view the published schedule.
+- Schedule-conflict checks, a Gantt view with real dates, and deadline
+  reminders are included.
+- Locked buttons always explain why they are locked instead of merely being
+  disabled.
 
-### Tugas & metode manajemen proyek
+### Tasks and project-management methods
 
-- Papan Kanban, daftar tugas per anggota, dan pembagian tugas otomatis.
-- Teori manajemen proyek diterapkan langsung: **Agile Scrum, Waterfall,
-  Kanban, CPM, PERT, dan Gantt Chart**, lengkap dengan diagram interaktif
-  dan penjelasan berbahasa Indonesia.
+- Kanban board, per-member task lists, and balanced task assignment.
+- Project-management methods are applied directly: **Agile Scrum, Waterfall,
+  Kanban, CPM, PERT, and Gantt Chart**, with interactive diagrams and
+  explanations.
 
-### Keuangan milik Bendahara
+### Treasurer-owned finance
 
-Keuangan adalah bagian paling dilindungi di KalaArtha:
+Finance is the most protected part of KalaArtha:
 
-- **Bendahara adalah pemilik utama keuangan grup.** Ketua menunjuk siapa
-  Bendahara dari daftar anggota.
-- **Bendahara memilih sendiri** siapa saja yang boleh mengedit keuangan
-  (editor keuangan). Ketua tidak otomatis bisa mengedit; Ketua hanya bisa
-  bila dipilih Bendahara sebagai editor. Mengetahui password saja tidak
-  cukup — pengguna juga harus Bendahara atau editor pilihan Bendahara.
-- Saat Ketua pertama kali membuat project acara, **Ketua membuat password
-  keuangan** (input + konfirmasi) dan muncul alert: password ini untuk
-  Bendahara/tim keuangan, jangan dibagikan ke anggota lain. Password
-  tidak pernah disimpan apa adanya, melainkan sebagai hash ber-salt.
-- Mengedit keuangan memerlukan **buka kunci** dengan password tersebut.
-  Sesi terbuka selama **10 menit**, lalu terkunci lagi; ada tombol
-  **Kunci Sekarang**. Password salah berulang kali diberi jeda bertambah
-  dan tercatat di audit log.
-- Ganti password dilakukan Ketua dengan password lama (alert yang sama);
-  reset password lupa dilakukan Ketua dengan konfirmasi.
-- Fitur keuangan: anggaran per divisi beserta sisa pagu dan peringatan,
-  RAB per item, pemasukan dan pengeluaran berkategori panitia dengan
-  divisi, tanggal kejadian, penerima/vendor, metode pembayaran, nomor
-  bukti, dan lampiran kwitansi (pdf/gambar maks 2 MB) beserta status
-  verifikasi bukti. Pengajuan dana berlanjut sampai tuntas: divisi
-  mengajukan → Bendahara memeriksa → Ketua menyetujui → Bendahara
-  mencairkan uang muka → realisasi terhubung transaksi → selisih
-  dikembalikan. Jejak audit mencatat transaksi, pagu, pengajuan,
-  ekspor, dan penutupan beserta pelakunya; kolom "Dicatat Oleh" akurat.
-- **Unduh LPJ**: dokumen Laporan Pertanggungjawaban siap cetak
-  (HTML, buka di browser lalu Cetak untuk PDF) berisi narasi, peserta,
-  struktur, rundown, RAB vs realisasi per divisi/item, transaksi,
-  pengajuan dana, sisa dana, evaluasi, serah terima, lampiran bukti,
-  dan pengesahan Ketua–Bendahara–Pembina.
-- **Unduh Excel**: Bendahara/editor yang sedang membuka kunci keuangan
-  dapat mengunduh laporan .xlsx (Ringkasan, Transaksi, Anggaran Divisi,
-  RAB vs Realisasi, Pengajuan Dana, Bukti & Verifikasi, Audit).
-  Struktur organisasi dapat diunduh dari menu Panitia lewat tombol
-  **Unduh Struktur** (pilih format Excel atau gambar PNG pohon), tanpa
-  data keuangan/password.
-- **Siklus acara**: status Persiapan → Berjalan → Selesai → Pelaporan
-  LPJ → Ditutup. Acara yang ditutup terkunci read-only (LPJ tetap
-  dapat diunduh; Ketua dapat membuka kembali untuk revisi resmi dan
-  itu tercatat di audit). Data tiap acara terisolasi (saldo, transaksi,
-  jadwal, tugas, progres tidak tercampur; data contoh terpisah), dan
-  satu acara dapat di-backup/restore sebagai berkas JSON tanpa
-  password keuangan.
-- Bila Bendahara diganti, Bendahara lama turun menjadi Anggota, daftar
-  editor dikosongkan, dan Bendahara baru memilih editornya sendiri.
+- **The Treasurer is the primary owner of group finance.** The Chair appoints
+  the Treasurer from the member list.
+- **The Treasurer personally selects** who may edit finance (finance
+  editors). The Chair cannot automatically edit finance; the Chair can edit
+  only if selected by the Treasurer as an editor. Knowing the password alone
+  is not enough — the user must also be the Treasurer or a Treasurer-selected
+  editor.
+- When the Chair first creates an event project, the **Chair creates the
+  finance password** (entry + confirmation) and sees a warning that it is for
+  the Treasurer/finance team and must not be shared with other members. The
+  password is never stored as plain text; it is stored as a salted hash.
+- Editing finance requires **unlocking** it with that password. The session
+  stays open for **10 minutes**, then locks again; **Lock Now** is available.
+  Repeated wrong passwords receive increasing delays and are recorded in the
+  audit log.
+- The Chair changes the password using the old password. A forgotten-password
+  reset is performed by the Chair with confirmation.
+- Finance features include division budgets with remaining allowance and
+  warnings, itemized budget plans (RAB), categorized income and expenses with
+  division, transaction date, payee/vendor, payment method, receipt number,
+  and receipt attachments (PDF/image up to 2 MB) with verification status.
+  Fund requests run end to end: division submits → Treasurer reviews → Chair
+  approves → Treasurer disburses the advance → realization links to a
+  transaction → unused difference is returned. The audit trail records
+  transactions, budgets, requests, exports, and closing actions with the
+  actor; the “Recorded By” column is accurate.
+- **Financial Report (Treasurer/Fund Division)**: a table card on the Finance
+  page with Category, Description, Amount (IDR), and Notes columns. Income
+  closes with Total Income, expenses close with Total Expenses, followed by
+  Remaining Balance. Everything is calculated automatically from recorded
+  transactions. **Download Financial Report** creates a print-ready,
+  finance-only document (HTML; open it in a browser and Print to PDF).
+- **Download Report**: a complete print-ready accountability report (HTML;
+  open it in a browser and Print to PDF) containing narrative, participants,
+  structure, rundown, the Financial Report table, budget plan vs realization
+  by division/item, transactions, fund requests, remaining funds, evaluation,
+  handover, receipt attachments, and Chair–Treasurer–Advisor approval.
+- **Download Excel**: a Treasurer/editor with an unlocked finance session can
+  download an `.xlsx` workbook (Summary, Financial Report, Transactions,
+  Division Budgets, Budget Plan vs Realization, Fund Requests, Receipts &
+  Verification, Audit). The organization structure can be downloaded from
+  the Committee page with **Download Structure** (Excel or PNG tree image),
+  without finance data or passwords.
+- **Event lifecycle**: Preparation → Running → Finished → Accountability
+  Reporting → Closed. A closed event is read-only (the report can still be
+  downloaded; the Chair can reopen it for an official revision, recorded in
+  the audit log). Data is isolated per event (balance, transactions,
+  schedules, tasks, and progress do not mix; sample data is separate), and one
+  event can be backed up/restored as JSON without the finance password.
+- When the Treasurer changes, the former Treasurer becomes a Member, the
+  editor list is cleared, and the new Treasurer selects their own editors.
 
-### AI lewat server MCP (Rust)
+### AI through the Rust MCP server
 
-KalaArtha dilengkapi **server MCP** (Model Context Protocol) yang ditulis
-dengan **Rust** di folder [`mcp-server/`](mcp-server/), agar asisten AI
-dapat bekerja otomatis di dalam grup — menyusun draft jadwal, draft tugas
-dan pembagiannya secara seimbang, draft struktur panitia, memeriksa
-konflik jadwal. **AI dilarang mengakses keuangan** dalam bentuk apa pun;
-keuangan murni diatur manusia Bendahara.
+KalaArtha includes a **Model Context Protocol (MCP) server** written in
+**Rust** in [`mcp-server/`](mcp-server/), so an AI assistant can work inside
+the group — drafting schedules, balanced task assignments, and committee
+structure, and checking schedule conflicts. **AI is prohibited from accessing
+finance in any form**; finance is managed only by the human Treasurer.
 
-### Mode Usulan AI
+### AI Proposals
 
-Hasil AI **tidak langsung resmi**. Draft tugas, jadwal, pembagian tim,
-dan struktur dari generator AI di aplikasi maupun server MCP masuk menu
-**Usulan AI** berlabel jelas dan berstatus **Menunggu persetujuan**
-(dengan badge jumlah menunggu). Ketua divisi memeriksa dan dapat
-menggeser penanggung jawab draft di divisinya; Ketua Panitia/Koordinator
-menyetujui (semua — dengan dialog konfirmasi ringkasan jumlah per
-divisi — atau per draft) atau menolak. Baru setelah disetujui
-tugas/jadwal tampil di Kanban/jadwal dan pengingat berlaku; draft yang
-ditolak tidak menjadi tugas. Anggota biasa tidak dapat menyetujui, dan
-setiap keputusan tercatat siapa yang memutuskan dan kapan.
+AI output is **not official immediately**. Draft tasks, schedules, team
+assignments, and structures from the in-app AI generator or MCP server enter
+**AI Proposals** with a clear label and **Awaiting approval** status (with a
+pending-count badge). Division heads can review and reassign drafts in their
+division; the Committee Chair/Coordinator approves (all at once with a
+confirmation summary by division, or one draft at a time) or rejects them.
+Only approved items appear on the Kanban board/schedule and activate
+reminders; rejected drafts do not become tasks. Regular members cannot
+approve, and every decision records who decided and when.
 
-Keamanannya dirancang sejak awal:
+Security is designed in from the start:
 
-- AI hanya dapat memanggil **9 tools** yang disediakan; AI tidak pernah
-  menyentuh database, berkas, atau shell secara bebas.
-- Identitas dan jabatan pemanggil berasal dari **konfigurasi yang dipasang
-  manusia**, bukan dari klaim AI.
-- Tidak ada tool keuangan AI; panggilan tool keuangan lama ditolak.
-  AI tidak pernah menerima, melihat, atau memasukkan password.
-- Pembuatan/perubahan jadwal, tugas, pembagian tim, struktur, dan
-  penghapusan data oleh AI selalu berupa usulan yang menunggu
-  persetujuan manusia; AI tidak dapat menyetujui usulannya sendiri.
-- Setiap panggilan tool tercatat di **audit log**.
+- AI can call only the **9 provided tools**; it never freely touches the
+  database, files, or shell.
+- Caller identity and position come from **human-installed configuration**,
+  not from AI claims.
+- There is no AI finance tool; legacy finance-tool calls are rejected. AI
+  never receives, sees, or enters passwords.
+- AI-created/changed schedules, tasks, team assignments, structure, and data
+  deletions are always proposals awaiting human approval; AI cannot approve
+  its own proposals.
+- Every tool call is recorded in the **audit log**.
 
-Panduan lengkapnya ada di [docs/MCP.md](docs/MCP.md).
+See [docs/MCP.md](docs/MCP.md) for the full guide. That guide is currently in
+Bahasa Indonesia.
 
-### Real-Time lewat server Anda sendiri & Pengaturan MCP/AI
+### Real-time sync through your own server & MCP/AI settings
 
-Di **Pengaturan → Integrasi Real-Time / Database API** Anda memilih
-mode **Lokal** atau **Real-Time**. Untuk real-time, deploy server
-pendamping Rust yang disertakan (`kalaartha-mcp sync-serve`), buat
-token dengan `kalaartha-mcp gen-sync-token`, lalu salin URL + token
-ke Pengaturan, tekan **Tes Koneksi**, dan data acara tersinkron
-antar-perangkat (antrean offline tersinkron saat online lagi; tugas/
-jadwal last-write-wins; keuangan tidak pernah ditimpa diam-diam;
-password keuangan tidak pernah ikut sinkron). Token hanya tersimpan
-lokal, tampil tersamar, dan tidak masuk ekspor/backup/log.
+In **Settings → Real-Time Integration / Database API**, choose **Local** or
+**Real-Time** mode. For real-time sync, deploy the included Rust companion
+server (`kalaartha-mcp sync-serve`), create a token with
+`kalaartha-mcp gen-sync-token`, copy the URL + token into Settings, tap
+**Test Connection**, and event data syncs between devices (the offline queue
+syncs when the device is online again; tasks/schedules use last-write-wins;
+finance is never silently overwritten; the finance password never syncs).
+The token is stored only locally, displayed masked, and excluded from
+exports/backups/logs.
 
-Di **Pengaturan → MCP / AI** Anda mengatur aktif/nonaktif AI, alamat
-server MCP, token, tes koneksi, dan izin per domain (jadwal, tugas,
-struktur/pembagian tim). Izin keuangan untuk AI **terkunci permanen**
-dan tidak dapat diaktifkan siapa pun: tidak ada tool MCP keuangan,
-server menolak keras panggilan keuangan apa pun (termasuk nama tool
-lama/variasi dan injeksi argumen) dan mencatat percobaannya di audit.
+The server indicator is always visible in the app bar/sidebar: **Local
+mode**, **Server not configured/not tested**, green **Server connected**,
+**Waiting to sync**, or red **Server disconnected**. Tap the indicator to
+open Settings. Beginner step-by-step guide:
+[docs/PANDUAN-SERVER-REALTIME.md](docs/PANDUAN-SERVER-REALTIME.md). The guide
+is currently in Bahasa Indonesia; the in-app guide follows the selected
+language.
 
-Panduan deploy dan kontrak API:
-[docs/integrasi-realtime-mcp.md](docs/integrasi-realtime-mcp.md).
+In **Settings → MCP / AI**, configure whether AI is enabled, the MCP server
+address, token, connection test, and per-domain permissions (schedule, tasks,
+structure/team assignment). AI finance permission is **permanently locked**
+and cannot be enabled by anyone: there is no MCP finance tool, and the server
+hard-rejects every finance call (including legacy/variant tool names and
+argument injection) and records the attempt in the audit log.
 
-### Pengingat Telegram & Discord
+Deployment guide and API contract:
+[docs/integrasi-realtime-mcp.md](docs/integrasi-realtime-mcp.md) (Bahasa
+Indonesia).
 
-- Pengingat jadwal dan tenggat dapat dikirim ke **Telegram** dan **Discord**
-  memakai token/webhook milik pengguna sendiri, yang dimasukkan di
-  Pengaturan dan hanya disimpan di memori sesi.
+### Telegram and Discord reminders
 
-### Lainnya
+- Schedule and deadline reminders can be sent to **Telegram** and **Discord**
+  using the user's own token/webhook, entered in Settings and kept only in
+  session memory.
 
-- **Onboarding** 3 slide saat pertama kali dibuka: cukup isi nama dan
-  peran, atau langsung gabung grup dengan kode invite.
-- **Profil**: ganti nama tampilan dan foto; nama profil inilah yang tampil
-  di daftar anggota grup.
-- **Pengaturan**: tema terang/gelap/sistem, warna aksen bernama, indikator
-  status online, integrasi Real-Time/Database API, dan MCP/AI.
-- **Bantuan**: halaman FAQ dan glosarium istilah panitia serta teori
-  manajemen proyek di dalam aplikasi.
-- Penghapusan data selalu memakai dialog konfirmasi dan tombol **Urungkan**.
-- Animasi halus dengan dukungan *reduced motion*, target klik besar, dan
-  navigasi keyboard.
+### More
 
-## Arsitektur & Model Deploy Sendiri
+- **Onboarding** with 3 slides on first launch: enter a name and role, or join
+  a group directly with an invite code.
+- **Profile**: change display name and photo; the profile name is what appears
+  in the group member list.
+- **Settings**: light/dark/system theme, named accent colors, Bahasa
+  Indonesia/English language, online status indicator, Real-Time/Database API
+  integration, and MCP/AI.
+- **Help**: in-app FAQ and glossary for committee terms and project-management
+  theory.
+- Data deletion always uses a confirmation dialog and an **Undo** button.
+- Smooth animation with *reduced motion* support, large click targets, and
+  keyboard navigation.
 
-KalaArtha dirancang untuk **di-deploy sendiri oleh setiap pengguna/grup**.
-Tidak ada database server pihak ketiga yang wajib, tidak ada akun layanan
-pusat, dan data tidak dikirim ke server milik pengembang.
+## Architecture and Self-Hosting Model
+
+KalaArtha is designed to be **self-hosted by every user/group**. No
+third-party database server is required, there is no central service account,
+and data is not sent to a developer-owned server.
 
 ```text
 ┌────────────────────────────┐
-│  Aplikasi Flutter (Dart)   │  Android · Windows · Linux · macOS
-│  Akun lokal nama + jabatan │  Data persisten di perangkat pengguna
+│  Flutter app (Dart)        │  Android · Windows · Linux · macOS
+│  Local name + role account │  Persistent data on the user's device
 └─────────────┬──────────────┘
-              │ ekspor Excel / PNG / berkas backup
+              │ Excel / PNG export / backup file
               ▼
-        Dibagikan manual antar-perangkat
+        Shared manually between devices
 
 ┌────────────────────────────┐      ┌────────────────────────────┐
-│  Asisten AI (MCP client)   │─────▶│  Server MCP Rust           │
-│  di perangkat/server Anda  │ stdio│  di server Anda sendiri    │
-└────────────────────────────┘      │  9 tools · cek jabatan ·   │
-                                    │  Usulan AI · audit log     │
+│  AI assistant (MCP client) │─────▶│  Rust MCP server           │
+│  on your device/server     │ stdio│  on your own server        │
+└────────────────────────────┘      │  9 tools · role checks ·   │
+                                    │  AI Proposals · audit log  │
                                     └─────────────┬──────────────┘
-                                                  │ JSON lokal
+                                                  │ local JSON
                                     ┌─────────────▼──────────────┐
-                                    │  Folder data milik Anda    │
+                                    │  Your data folder          │
                                     └────────────────────────────┘
 ```
 
-- **Aplikasi berjalan penuh lokal dan lancar tanpa database server.**
-  Grup, anggota, jabatan, tim, jadwal, tugas, transaksi keuangan,
-  notifikasi, audit keuangan, dan Usulan AI tersimpan persisten di
-  perangkat.
-- **Server MCP Rust dijalankan sendiri** di komputer/server Anda untuk
-  AI jadwal/tugas/struktur. AI dilarang mengakses keuangan.
-- **Batas jujur:** sinkronisasi multi-perangkat real-time belum tersedia.
-  Kode invite bekerja untuk grup yang tersimpan di perangkat yang sama;
-  berbagi antar-perangkat dilakukan lewat ekspor Excel, gambar struktur,
-  atau berkas backup. Data aplikasi Flutter dan data server MCP saat ini
-  juga masih terpisah.
+- **The app runs fully locally and smoothly without a database server.**
+  Groups, members, positions, teams, schedules, tasks, finance transactions,
+  notifications, finance audit entries, and AI Proposals are stored
+  persistently on the device.
+- **The Rust MCP server runs on your own computer/server** for AI schedules,
+  tasks, and structure. AI is prohibited from accessing finance.
+- **Cross-device sync** is available through your own `sync-serve` companion
+  server (URL + token in Settings; HTTPS is required for the internet, HTTP
+  only for a local network). Sync runs while the app is active. **Honest
+  limit:** Flutter app/sync data and MCP server data are currently separate.
 
-Panduan lengkap: [docs/DEPLOY-SERVER-SENDIRI.md](docs/DEPLOY-SERVER-SENDIRI.md).
+Full guide: [docs/DEPLOY-SERVER-SENDIRI.md](docs/DEPLOY-SERVER-SENDIRI.md)
+(Bahasa Indonesia).
 
-## Requirement
+## Requirements
 
-| Kebutuhan | Untuk apa |
+| Requirement | Purpose |
 |---|---|
-| **Flutter SDK stable** | Membangun aplikasi; Dart sudah termasuk di dalamnya. |
-| **Git** | Mengambil kode dari GitHub/fork Anda. |
-| **Rust via rustup** | Membangun server MCP di `mcp-server/`. |
-| **Android SDK + JDK 17** | Membangun APK sendiri. Android Studio adalah cara termudah memasangnya. |
-| **Visual Studio 2022 + workload Desktop development with C++** | Hanya untuk membangun `.exe` Windows secara lokal. Tidak wajib bila memakai GitHub Actions. |
+| **Flutter SDK stable** | Build the app; Dart is included. |
+| **Git** | Fetch the code from GitHub/your fork. |
+| **Rust via rustup** | Build the MCP server in `mcp-server/`. |
+| **Android SDK + JDK 17** | Build your own APK. Android Studio is the easiest way to install them. |
+| **Visual Studio 2022 + Desktop development with C++ workload** | Only for building the Windows `.exe` locally. Not required when using GitHub Actions. |
 
-Perintah cek:
+Check commands:
 
 ```bash
 flutter doctor
@@ -296,84 +318,84 @@ flutter test
 cd mcp-server && cargo test && cd ..
 ```
 
-## Cara Menjalankan Aplikasi
+## Run the App
 
 ```bash
-git clone <url-fork-atau-repository-anda>
+git clone <your-fork-or-repository-url>
 cd kalaartha
 flutter pub get
 
-# Android (HP/emulator terhubung)
+# Android (connected phone/emulator)
 flutter run
 
 # Desktop
-flutter run -d windows   # atau -d linux / -d macos
+flutter run -d windows   # or -d linux / -d macos
 ```
 
-Tanpa konfigurasi tambahan aplikasi berjalan dalam **Mode Lokal**.
-AI generator opsional yang kompatibel OpenAI dapat dikonfigurasi lewat
-`--dart-define` (lihat [`.env.example`](.env.example)); tanpa itu generator
-lokal dipakai. Jangan commit API key/token asli.
+Without extra configuration, the app runs in **Local Mode**. An optional
+OpenAI-compatible AI generator can be configured with `--dart-define` (see
+[`.env.example`](.env.example)); without it, the local generator is used.
+Never commit real API keys/tokens.
 
-## Deploy APK Sendiri
+## Build Your Own APK
 
-### Build APK di komputer Anda
+### Build the APK on your computer
 
-Prasyarat: Flutter SDK, Android SDK, dan JDK 17. Periksa dengan
-`flutter doctor`, lalu jalankan:
+Prerequisites: Flutter SDK, Android SDK, and JDK 17. Check with
+`flutter doctor`, then run:
 
 ```bash
 flutter pub get
 flutter build apk --release
 ```
 
-Hasil APK universal:
+Universal APK output:
 
 ```text
 build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Untuk APK lebih kecil per arsitektur CPU:
+For smaller APKs per CPU architecture:
 
 ```bash
 flutter build apk --release --split-per-abi
 ```
 
-Hasilnya berada di folder yang sama, misalnya
-`app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk`, dan
-`app-x86_64-release.apk`. Salin APK ke HP Android lalu buka untuk
-memasang; Android mungkin meminta izin memasang dari sumber tersebut.
-Atau pasang dari komputer:
+Outputs are in the same folder, for example `app-arm64-v8a-release.apk`,
+`app-armeabi-v7a-release.apk`, and `app-x86_64-release.apk`. Copy the APK to
+an Android phone and open it to install; Android may ask permission to install
+from that source. Or install from your computer:
 
 ```bash
 flutter install --release
-# atau:
+# or:
 adb install build/app/outputs/flutter-apk/app-release.apk
 ```
 
-### Build APK dari fork GitHub Anda
+### Build the APK from your GitHub fork
 
-1. Fork repository ini ke akun GitHub Anda.
-2. Buka tab **Actions** pada fork Anda.
-3. Pilih **Build KalaArtha APK** lalu klik **Run workflow**.
-4. Setelah selesai, unduh artifact **KalaArtha-APK** dan ekstrak APK-nya.
+1. Fork this repository to your GitHub account.
+2. Open the **Actions** tab in your fork.
+3. Select **Build KalaArtha APK**, then click **Run workflow**.
+4. When it finishes, download the **KalaArtha-APK** artifact and extract the
+   APK.
 
-### Signing untuk rilis / Play Store
+### Signing for release / Play Store
 
-APK hasil build tanpa keystore rilis memakai debug signing dan cocok
-untuk pengujian, bukan rilis Play Store. Untuk rilis Anda sendiri:
+An APK built without a release keystore uses debug signing and is suitable
+for testing, not Play Store release. For your own release:
 
-1. Buat keystore milik Anda dan simpan di luar repository.
-2. Buat `android/key.properties` lokal berisi `storeFile`,
-   `storePassword`, `keyAlias`, dan `keyPassword`.
-3. Jalankan lagi `flutter build apk --release`.
+1. Create your keystore and store it outside the repository.
+2. Create a local `android/key.properties` containing `storeFile`,
+   `storePassword`, `keyAlias`, and `keyPassword`.
+3. Run `flutter build apk --release` again.
 
-`android/key.properties`, berkas `.keystore`, dan `.jks` sudah ditutup
-`.gitignore`. **Jangan pernah commit keystore atau passwordnya ke
-GitHub.** Untuk Play Store, format yang biasanya diminta adalah App
-Bundle: `flutter build appbundle --release`.
+`android/key.properties`, `.keystore` files, and `.jks` files are covered by
+`.gitignore`. **Never commit a keystore or its password to GitHub.** For the
+Play Store, the usual format is an App Bundle:
+`flutter build appbundle --release`.
 
-## Deploy Server MCP Sendiri
+## Deploy Your Own MCP Server
 
 ```bash
 cd mcp-server
@@ -382,119 +404,124 @@ cargo test
 ./target/release/kalaartha-mcp --help
 ```
 
-Server MCP berjalan lewat stdio dan biasanya dipanggil aplikasi AI di
-komputer/server yang sama. Contoh Docker, systemd, token per pengguna,
-backup, dan keamanan jaringan ada di
-[docs/DEPLOY-SERVER-SENDIRI.md](docs/DEPLOY-SERVER-SENDIRI.md) dan
-[docs/MCP.md](docs/MCP.md).
+The MCP server runs over stdio and is normally invoked by an AI app on the
+same computer/server. Docker, systemd, per-user token, backup, and network
+security examples are in
+[docs/DEPLOY-SERVER-SENDIRI.md](docs/DEPLOY-SERVER-SENDIRI.md) and
+[docs/MCP.md](docs/MCP.md) (Bahasa Indonesia).
 
-## Menjadikan .exe Windows
+## Build the Windows .exe
 
-Fork/unggah proyek ini ke GitHub Anda, buka tab **Actions**, pilih
-**Build KalaArtha Windows (.exe)**, klik **Run workflow**, lalu unduh
-artifact **KalaArtha-Setup**: satu file installer `KalaArtha-Setup.exe`
-(klik, install per-user tanpa admin, selesai; ada shortcut Desktop/Start
-Menu dan uninstaller). Artifact **KalaArtha-Windows** (zip folder Release)
-tetap tersedia untuk yang mau menjalankan tanpa install. Installer belum
-ditandatangani (code signing), jadi Windows SmartScreen mungkin tampil —
-klik **More info → Run anyway** bila percaya sumbernya. Detailnya ada di
-[docs/PANDUAN-PUBLISH-GITHUB.md](docs/PANDUAN-PUBLISH-GITHUB.md) dan
-[docs/PANDUAN-BUILD-EXE.md](docs/PANDUAN-BUILD-EXE.md).
+Fork/upload this project to your GitHub, open **Actions**, select
+**Build KalaArtha Windows (.exe)**, click **Run workflow**, then download the
+**KalaArtha-Setup** artifact: one `KalaArtha-Setup.exe` installer (click,
+install per-user without admin, done; Desktop/Start Menu shortcuts and an
+uninstaller are included). The **KalaArtha-Windows** artifact (Release-folder
+zip) remains available for running without installation. The installer is not
+code-signed, so Windows SmartScreen may appear — click **More info → Run
+anyway** only if you trust the source. Details:
+[docs/PANDUAN-PUBLISH-GITHUB.md](docs/PANDUAN-PUBLISH-GITHUB.md) and
+[docs/PANDUAN-BUILD-EXE.md](docs/PANDUAN-BUILD-EXE.md) (Bahasa Indonesia).
 
-## Keamanan & Model Jabatan
+## Security and Role Model
 
-| Hal | Aturan |
+| Area | Rule |
 |---|---|
-| Membuat grup | Siapa pun; pembuat menjadi Ketua |
-| Kode invite | Unik per grup; hanya Ketua yang dapat membuat kode baru |
-| Mengubah jabatan / menunjuk Bendahara | Ketua |
-| Jadwal | Dibuat/diubah Koordinator atau Ketua |
-| Keuangan | Dimiliki Bendahara; editor dipilih Bendahara; wajib buka kunci password dari Ketua |
-| Password keuangan | Dibuat Ketua saat membuat project acara, hanya untuk Bendahara/tim keuangan; tersimpan sebagai hash ber-salt; sesi 10 menit; percobaan salah dibatasi |
-| AI (MCP) | Hanya lewat 9 tools; AI dilarang di keuangan; AI tidak tahu password; semua tercatat di audit log |
-| Data | Tersimpan lokal/di server Anda sendiri; tidak ada layanan pihak ketiga wajib |
-| Rahasia | Tidak ada API key/token/password tertanam; token berasal dari pengguna dan tidak boleh di-commit |
+| Create a group | Anyone; the creator becomes Chair |
+| Invite code | Unique per group; only the Chair can generate a new code |
+| Change positions / appoint Treasurer | Chair |
+| Schedules | Created/changed by Coordinator or Chair |
+| Finance | Owned by the Treasurer; editors selected by the Treasurer; Chair-created password unlock required |
+| Finance password | Created by the Chair when the event project is created, only for the Treasurer/finance team; stored as a salted hash; 10-minute session; wrong attempts are rate-limited |
+| AI (MCP) | Only through 9 tools; AI prohibited from finance; AI does not know passwords; everything is audit-logged |
+| Data | Stored locally/on your own server; no required third-party service |
+| Secrets | No embedded API keys/tokens/passwords; tokens come from the user and must not be committed |
 
-Detail lengkap: [SECURITY.md](SECURITY.md).
+Full details: [SECURITY.md](SECURITY.md).
 
-## Struktur Folder
+## Folder Structure
 
 ```text
 kalaartha/
-├── android/              # Proyek Android untuk build APK
-├── lib/                  # Aplikasi Flutter (Dart)
-│   ├── main.dart         # Titik masuk aplikasi
-│   ├── committee.dart    # Grup panitia, invite, anggota, jabatan
-│   ├── finance_password.dart  # Hash & sesi password keuangan
-│   ├── state.dart        # State, persistensi lokal, aturan akses
-│   ├── pages/            # Beranda, Panitia, Jadwal, Tugas, Keuangan, dll.
-│   ├── services/         # AI lokal/opsional, pengingat, ekspor Excel
-│   └── widgets/          # Komponen UI bersama
-├── mcp-server/           # Server MCP Rust untuk deploy sendiri
-│   ├── Dockerfile        # Image server MCP
+├── android/              # Android project for APK builds
+├── lib/                  # Flutter app (Dart)
+│   ├── main.dart         # App entry point
+│   ├── committee.dart    # Committee groups, invites, members, positions
+│   ├── finance_password.dart  # Finance password hash & session
+│   ├── state.dart        # State, local persistence, access rules
+│   ├── l10n/             # Bahasa Indonesia / English app strings
+│   ├── pages/            # Home, Committee, Schedule, Tasks, Finance, etc.
+│   ├── services/         # Local/optional AI, reminders, Excel/report export
+│   └── widgets/          # Shared UI components
+├── mcp-server/           # Rust MCP + real-time sync server for self-hosting
+│   ├── Dockerfile        # MCP server image
 │   ├── docker-compose.yml
-│   ├── src/              # Tools, keamanan, penyimpanan, audit log
-│   └── tests/            # Uji integrasi stdio MCP
-├── docs/                 # Panduan deploy, MCP, publish, build .exe
-│   └── screenshots/      # Screenshot asli aplikasi
-├── test/                 # Pengujian Flutter
-├── assets/               # Logo aplikasi
-└── .github/workflows/    # CI, build APK, build .exe, cargo test
+│   ├── src/              # Tools, security, storage, audit log, sync
+│   └── tests/            # MCP stdio integration tests
+├── docs/                 # Deployment, MCP, publishing, .exe guides
+│   └── screenshots/      # Real app screenshots
+├── test/                 # Flutter tests
+├── assets/               # App logo
+└── .github/workflows/    # APK and Windows .exe builds
 ```
 
-## Biaya
+## Cost
 
-KalaArtha dirancang agar bisa dipakai **gratis**. Rinciannya jujur:
+KalaArtha is designed to be usable **for free**. Honest breakdown:
 
-| Kebutuhan | Biaya |
+| Need | Cost |
 |---|---|
-| Aplikasi lokal (Mode Lokal) | **Gratis** — tidak ada biaya lisensi KalaArtha (MIT), tidak ada biaya database pihak ketiga |
-| Repository GitHub publik + GitHub Actions build `.exe`/APK | **Gratis** dalam batas wajar GitHub untuk repository publik |
-| Deploy server sendiri di komputer/server rumah atau kampus | **Gratis**, hanya listrik + internet Anda sendiri |
-| Menyewa VPS + domain (opsional) | Berbayar — perkiraan umum VPS kecil sekitar **Rp50.000–Rp150.000/bulan** dan domain sekitar **Rp100.000–Rp200.000/tahun**. Ini hanya **kisaran perkiraan**, bukan harga pasti; harga tiap penyedia berbeda dan bisa berubah. Ada juga opsi gratis terbatas dari penyedia tertentu, tetapi syarat dan kuotanya bisa berubah sewaktu-waktu |
-| Install APK langsung ke HP (sideload) | **Gratis** |
-| Publish resmi ke Google Play Store (opsional) | Ada biaya pendaftaran developer Google Play **sekali bayar** (saat ini US$25) bila ingin publish resmi; tidak wajib |
+| Local app (Local Mode) | **Free** — no KalaArtha license fee (MIT), no third-party database cost |
+| Public GitHub repository + GitHub Actions `.exe`/APK builds | **Free** within GitHub's fair-use limits for public repositories |
+| Self-hosting on a home/campus computer or server | **Free**, apart from your own electricity and internet |
+| Renting a VPS + domain (optional) | Paid — a small VPS is commonly around **IDR 50,000–150,000/month** and a domain around **IDR 100,000–200,000/year**. This is only an **estimate range**, not a fixed price; provider prices differ and can change. Limited free options exist from some providers, but their terms and quotas can change at any time |
+| Installing the APK directly on a phone (sideload) | **Free** |
+| Official Google Play Store publishing (optional) | Google Play developer registration is a **one-time fee** (currently US$25) if you want official publishing; it is not required |
 
-Tidak ada biaya wajib untuk memakai KalaArtha. Biaya hanya muncul bila Anda sendiri memilih menyewa VPS/domain atau publish ke Play Store.
+There is no mandatory cost to use KalaArtha. Costs appear only if you choose
+to rent a VPS/domain or publish to the Play Store.
 
-## Collaboration / Kontribusi
+## Collaboration / Contributing
 
-Dukungan dan kontribusi Anda sangat kami harapkan. Ada beberapa cara:
+Support and contributions are welcome:
 
-- **Beri star ⭐ dan fork** repository ini agar lebih banyak panitia terbantu.
-- **Laporkan bug / usulkan fitur** lewat tab **Issues** (tulis langkah reproduksi dan screenshot bila bisa).
-- **Diskusi** ide dan pertanyaan lewat tab **Discussions** bila diaktifkan pemilik repo.
-- **Kirim kode**: fork → buat branch → ubah → jalankan test → buka **Pull Request**.
-  Panduan ringkasnya ada di [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Star ⭐ and fork** this repository so more committees can benefit.
+- **Report bugs / suggest features** through **Issues** (include reproduction
+  steps and screenshots when possible).
+- **Discuss** ideas and questions through **Discussions** if the repository
+  owner enables it.
+- **Send code**: fork → create a branch → change → run tests → open a
+  **Pull Request**. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-### Siapa yang jadi collaborator GitHub?
+### Who should be a GitHub collaborator?
 
-| Peran | Akses GitHub yang disarankan |
+| Role | Suggested GitHub access |
 |---|---|
-| Pemilik proyek / Ketua panitia pengembang | **Admin** |
-| Pengembang inti (menulis kode rutin) | **Write** atau **Maintain** |
-| Peninjau / reviewer / dokumentasi | **Read** atau **Triage** |
-| Anggota panitia biasa | **Tidak perlu** collaborator GitHub — cukup join grup di aplikasi dengan kode undangan `KALA-XXXXXX` |
+| Project owner / development committee Chair | **Admin** |
+| Core developer (writes code regularly) | **Write** or **Maintain** |
+| Reviewer / documentation | **Read** or **Triage** |
+| Regular committee member | **No GitHub collaborator access needed** — just join the group in the app with invite code `KALA-XXXXXX` |
 
-Collaborator hanya untuk orang yang mengembangkan **kode**, bukan untuk memakai aplikasi.
+Collaborators are only for people developing the **code**, not for using the
+app.
 
-Cara menambah collaborator (pemilik repo): buka repository di GitHub →
-**Settings → Collaborators → Add people** → masukkan username/email →
-pilih peran → kirim undangan. Orang tersebut harus menerima undangan dulu
-sebelum bisa push.
+To add a collaborator (repository owner): open the repository on GitHub →
+**Settings → Collaborators → Add people** → enter username/email → choose a
+role → send the invitation. That person must accept before they can push.
 
-### Aturan kontribusi singkat
+### Short contribution rules
 
-- **Jangan commit rahasia**: token MCP, password keuangan, file `.env` asli,
-  keystore (`.jks`/`.keystore`), dan `android/key.properties` tidak boleh masuk repo.
-- Jalankan `flutter test` dan `cargo test` sebelum membuka Pull Request.
-- **AI tidak boleh menyentuh keuangan** — jangan menambah tool/fitur AI untuk
-  transaksi, anggaran, atau password keuangan.
-- **Password keuangan hanya untuk Bendahara** dan editor yang dipilih Bendahara;
-  jangan membuat jalan pintas yang melewati aturan ini.
-- Usulan AI tetap harus menunggu persetujuan manusia (Ketua/Koordinator).
+- **Never commit secrets**: MCP tokens, finance passwords, real `.env` files,
+  keystores (`.jks`/`.keystore`), and `android/key.properties` must not enter
+  the repository.
+- Run `flutter test` and `cargo test` before opening a Pull Request.
+- **AI must not touch finance** — do not add AI tools/features for
+  transactions, budgets, or finance passwords.
+- **The finance password is only for the Treasurer** and Treasurer-selected
+  editors; do not create shortcuts around this rule.
+- AI Proposals must keep waiting for human approval (Chair/Coordinator).
 
-## Pengujian
+## Testing
 
 ```bash
 flutter analyze --no-fatal-infos
@@ -502,17 +529,24 @@ flutter test
 cd mcp-server && cargo test
 ```
 
-## Dokumentasi
+## Documentation
 
-- [docs/DEPLOY-SERVER-SENDIRI.md](docs/DEPLOY-SERVER-SENDIRI.md) —
-  deploy server MCP dan data di server Anda sendiri.
-- [docs/MCP.md](docs/MCP.md) — server MCP Rust dan AI.
+- [docs/PANDUAN-SERVER-REALTIME.md](docs/PANDUAN-SERVER-REALTIME.md) —
+  beginner guide to connecting the real-time server and reading the indicator
+  (Bahasa Indonesia).
+- [docs/DEPLOY-SERVER-SENDIRI.md](docs/DEPLOY-SERVER-SENDIRI.md) — deploy the
+  MCP server and data on your own server (Bahasa Indonesia).
+- [docs/MCP.md](docs/MCP.md) — Rust MCP server and AI (Bahasa Indonesia).
+- [docs/integrasi-realtime-mcp.md](docs/integrasi-realtime-mcp.md) —
+  real-time/MCP integration and API contract (Bahasa Indonesia).
 - [docs/PANDUAN-PUBLISH-GITHUB.md](docs/PANDUAN-PUBLISH-GITHUB.md) —
-  publish/fork di GitHub, Release, APK, .exe, dan collaborator.
-- [docs/PANDUAN-BUILD-EXE.md](docs/PANDUAN-BUILD-EXE.md) — build Windows.
-- [SECURITY.md](SECURITY.md) — model keamanan.
-- [CONTRIBUTING.md](CONTRIBUTING.md) — cara berkontribusi dan collaboration.
+  publish/fork on GitHub, Releases, APK, .exe, and collaborators (Bahasa
+  Indonesia).
+- [docs/PANDUAN-BUILD-EXE.md](docs/PANDUAN-BUILD-EXE.md) — Windows build
+  (Bahasa Indonesia).
+- [SECURITY.md](SECURITY.md) — security model.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — how to contribute and collaborate.
 
-## Lisensi
+## License
 
-Proyek ini dilisensikan di bawah [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE).

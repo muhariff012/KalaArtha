@@ -7,6 +7,7 @@ import 'package:kalaartha/models.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:kalaartha/services/excel_export.dart';
 import 'package:kalaartha/services/lpj_export.dart';
+import 'package:kalaartha/services/lpj_keuangan.dart';
 import 'package:kalaartha/state.dart';
 import 'package:kalaartha/widgets/avatar.dart';
 import 'package:kalaartha/widgets/charts.dart';
@@ -28,9 +29,13 @@ class FinancePage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         PageHeader(
-          title: 'Keuangan',
-          subtitle: 'Saldo kas ${formatRupiah(store.balance)} • '
-              '${store.activeTransactions.length} transaksi tercatat',
+          title: store.strings.destinations[3],
+          subtitle: store.strings.t(
+            'Saldo kas ${formatRupiah(store.balance)} • '
+                '${store.activeTransactions.length} transaksi tercatat',
+            'Cash balance ${formatRupiah(store.balance)} • '
+                '${store.activeTransactions.length} recorded transactions',
+          ),
           actions: <Widget>[
             OutlinedButton.icon(
               onPressed: store.canEditFinance
@@ -39,7 +44,7 @@ class FinancePage extends StatelessWidget {
               icon: Icon(
                 store.canEditFinance ? Icons.download : Icons.lock,
               ),
-              label: const Text('Unduh Excel'),
+              label: Text(store.strings.t('Unduh Excel', 'Download Excel')),
             ),
             const SizedBox(width: 10),
             OutlinedButton.icon(
@@ -48,7 +53,7 @@ class FinancePage extends StatelessWidget {
               icon: Icon(
                 store.canEditFinance ? Icons.description_outlined : Icons.lock,
               ),
-              label: const Text('Unduh LPJ'),
+              label: Text(store.strings.t('Unduh LPJ', 'Download Report')),
             ),
             const SizedBox(width: 10),
             FilledButton.icon(
@@ -56,13 +61,14 @@ class FinancePage extends StatelessWidget {
                   ? () => showAddTransactionDialog(context, store)
                   : null,
               icon: Icon(store.canEditFinance ? Icons.add : Icons.lock),
-              label: const Text('Catat Transaksi'),
+              label: Text(
+                  store.strings.t('Catat Transaksi', 'Record Transaction')),
             ),
           ],
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -75,6 +81,8 @@ class FinancePage extends StatelessWidget {
                 _treasurerCard(context),
                 const SizedBox(height: 18),
                 _financeManagersCard(context),
+                const SizedBox(height: 18),
+                _lpjKeuanganCard(context),
                 const SizedBox(height: 18),
                 _budgetsCard(context),
                 const SizedBox(height: 18),
@@ -247,57 +255,99 @@ class FinancePage extends StatelessWidget {
                                         : theme.colorScheme.error,
                                   ),
                                 ),
-                                if (!item.isIncome &&
-                                    item.proofStatus !=
-                                        ProofStatus.terverifikasi)
+                                if (MediaQuery.sizeOf(context).width < 600)
+                                  PopupMenuButton<String>(
+                                    tooltip: 'Aksi transaksi',
+                                    enabled: store.canEditFinance,
+                                    onSelected: (String action) {
+                                      if (action == 'verifikasi') {
+                                        store.verifyTransactionProof(
+                                          item.id,
+                                          ProofStatus.terverifikasi,
+                                        );
+                                      } else if (action == 'ubah') {
+                                        showAddTransactionDialog(
+                                          context,
+                                          store,
+                                          existing: item,
+                                        );
+                                      } else if (action == 'hapus') {
+                                        _deleteTransaction(context, item);
+                                      }
+                                    },
+                                    itemBuilder: (BuildContext context) =>
+                                        <PopupMenuEntry<String>>[
+                                      if (!item.isIncome &&
+                                          item.proofStatus !=
+                                              ProofStatus.terverifikasi)
+                                        const PopupMenuItem<String>(
+                                          value: 'verifikasi',
+                                          child: Text('Verifikasi bukti'),
+                                        ),
+                                      const PopupMenuItem<String>(
+                                        value: 'ubah',
+                                        child: Text('Ubah transaksi'),
+                                      ),
+                                      const PopupMenuItem<String>(
+                                        value: 'hapus',
+                                        child: Text('Hapus transaksi'),
+                                      ),
+                                    ],
+                                  )
+                                else ...<Widget>[
+                                  if (!item.isIncome &&
+                                      item.proofStatus !=
+                                          ProofStatus.terverifikasi)
+                                    IconButton(
+                                      tooltip: 'Verifikasi bukti',
+                                      icon: const Icon(
+                                        Icons.verified_outlined,
+                                      ),
+                                      onPressed: store.canEditFinance
+                                          ? () => store.verifyTransactionProof(
+                                                item.id,
+                                                ProofStatus.terverifikasi,
+                                              )
+                                          : null,
+                                    ),
                                   IconButton(
-                                    tooltip: 'Verifikasi bukti',
-                                    icon: const Icon(
-                                      Icons.verified_outlined,
+                                    tooltip: store.canEditFinance
+                                        ? 'Ubah transaksi'
+                                        : 'Terkunci: hanya Bendahara/editor '
+                                            'pilihan Bendahara yang dapat mengubah '
+                                            'keuangan',
+                                    icon: Icon(
+                                      Icons.edit_outlined,
+                                      color: store.canEditFinance
+                                          ? null
+                                          : theme.colorScheme.outlineVariant,
                                     ),
                                     onPressed: store.canEditFinance
-                                        ? () => store.verifyTransactionProof(
-                                              item.id,
-                                              ProofStatus.terverifikasi,
+                                        ? () => showAddTransactionDialog(
+                                              context,
+                                              store,
+                                              existing: item,
                                             )
                                         : null,
                                   ),
-                                IconButton(
-                                  tooltip: store.canEditFinance
-                                      ? 'Ubah transaksi'
-                                      : 'Terkunci: hanya Bendahara/editor '
-                                          'pilihan Bendahara yang dapat mengubah '
-                                          'keuangan',
-                                  icon: Icon(
-                                    Icons.edit_outlined,
-                                    color: store.canEditFinance
-                                        ? null
-                                        : theme.colorScheme.outlineVariant,
+                                  IconButton(
+                                    tooltip: store.canEditFinance
+                                        ? 'Hapus transaksi'
+                                        : 'Terkunci: hanya Bendahara/editor '
+                                            'pilihan Bendahara yang dapat mengubah '
+                                            'keuangan',
+                                    icon: Icon(
+                                      Icons.delete_outline,
+                                      color: store.canEditFinance
+                                          ? theme.colorScheme.error
+                                          : theme.colorScheme.outlineVariant,
+                                    ),
+                                    onPressed: store.canEditFinance
+                                        ? () =>
+                                            _deleteTransaction(context, item)
+                                        : null,
                                   ),
-                                  onPressed: store.canEditFinance
-                                      ? () => showAddTransactionDialog(
-                                            context,
-                                            store,
-                                            existing: item,
-                                          )
-                                      : null,
-                                ),
-                                IconButton(
-                                  tooltip: store.canEditFinance
-                                      ? 'Hapus transaksi'
-                                      : 'Terkunci: hanya Bendahara/editor '
-                                          'pilihan Bendahara yang dapat mengubah '
-                                          'keuangan',
-                                  icon: Icon(
-                                    Icons.delete_outline,
-                                    color: store.canEditFinance
-                                        ? theme.colorScheme.error
-                                        : theme.colorScheme.outlineVariant,
-                                  ),
-                                  onPressed: store.canEditFinance
-                                      ? () => _deleteTransaction(context, item)
-                                      : null,
-                                ),
+                                ],
                               ],
                             ),
                           ),
@@ -428,6 +478,7 @@ class FinancePage extends StatelessWidget {
         transactions: store.activeTransactions,
         fundRequests: committee.fundRequests,
         auditLog: store.activeAuditLog,
+        english: store.isEnglish,
       ),
       mimeType:
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -452,6 +503,7 @@ class FinancePage extends StatelessWidget {
         tasks: store.activeTasks,
         schedules: store.activeSchedules,
         auditLog: store.activeAuditLog,
+        english: store.isEnglish,
       ),
       mimeType: 'text/html',
     );
@@ -461,6 +513,31 @@ class FinancePage extends StatelessWidget {
         const SnackBar(
           content: Text(
             'LPJ diunduh. Buka di browser lalu Cetak untuk PDF.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _downloadLpjKeuangan(BuildContext context) async {
+    final Committee? committee = store.activeCommittee;
+    if (committee == null || !store.canEditFinance) return;
+    final Uri? saved = await FilePicker.saveFile(
+      dialogTitle: 'Unduh LPJ Keuangan siap cetak',
+      fileName: lpjKeuanganFileName(committee, DateTime.now()),
+      bytes: buildLpjKeuanganHtml(
+        committee: committee,
+        transactions: store.activeTransactions,
+        english: store.isEnglish,
+      ),
+      mimeType: 'text/html',
+    );
+    if (context.mounted && saved != null) {
+      store.recordExportAudit('Dokumen LPJ Keuangan');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'LPJ Keuangan diunduh. Buka di browser lalu Cetak untuk PDF.',
           ),
         ),
       );
@@ -784,6 +861,7 @@ class FinancePage extends StatelessWidget {
   }
 
   Future<void> _showResetFinancePassword(BuildContext context) async {
+    final TextEditingController oldPassword = TextEditingController();
     final TextEditingController newPassword = TextEditingController();
     final TextEditingController treasurer = TextEditingController();
     bool chairConfirmed = false;
@@ -802,8 +880,18 @@ class FinancePage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   const Text(
-                    'Reset dilakukan Ketua. Password baru diberikan '
-                    'hanya kepada Bendahara/tim keuangan.',
+                    'Reset dilakukan Ketua dan wajib memasukkan '
+                    'password lama. Password baru diberikan hanya '
+                    'kepada Bendahara/tim keuangan.',
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: oldPassword,
+                    obscureText: true,
+                    decoration: _passwordDecoration(
+                      'Password lama',
+                      'Wajib untuk membuktikan hak reset.',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
@@ -861,6 +949,7 @@ class FinancePage extends StatelessWidget {
                       });
                       try {
                         error = store.resetFinancePassword(
+                          oldPassword: oldPassword.text,
                           newPassword: newPassword.text,
                           newConfirmation: treasurer.text,
                           chairConfirmed: chairConfirmed,
@@ -1053,6 +1142,165 @@ class FinancePage extends StatelessWidget {
         );
       }
     }
+  }
+
+  /// Tabel LPJ Keuangan Bendahara/Divisi Dana.
+  ///
+  /// Sistematikanya sama dengan dokumen LPJ: Kategori, Uraian,
+  /// Jumlah (Rp), Keterangan; pemasukan ditutup Total Masuk,
+  /// pengeluaran ditutup Total Keluar, lalu Sisa Saldo.
+  Widget _lpjKeuanganCard(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    final List<LpjKeuanganRow> rows = buildLpjKeuanganRows(
+      store.activeTransactions,
+      remainingFundNote: store.activeCommittee?.remainingFundDecision ?? '',
+      english: store.isEnglish,
+    );
+
+    Widget cell(
+      String text, {
+      bool bold = false,
+      bool alignRight = false,
+      Color? color,
+    }) {
+      return Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: MediaQuery.sizeOf(context).width < 600 ? 5 : 7,
+          vertical: 9,
+        ),
+        child: Text(
+          text,
+          textAlign: alignRight ? TextAlign.right : TextAlign.left,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: color ?? scheme.onSurface,
+            fontSize: MediaQuery.sizeOf(context).width < 600 ? 11 : 13,
+            height: 1.3,
+            fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+          ),
+        ),
+      );
+    }
+
+    TableRow tableRow(LpjKeuanganRow row, int index) {
+      final bool emphasized = row.isTotal || row.isBalance;
+      final Color? background = row.isBalance
+          ? scheme.secondaryContainer.withOpacity(0.72)
+          : row.isTotal
+              ? scheme.primaryContainer.withOpacity(0.58)
+              : index.isOdd
+                  ? scheme.surfaceContainerHighest.withOpacity(0.42)
+                  : null;
+      return TableRow(
+        decoration:
+            background == null ? null : BoxDecoration(color: background),
+        children: <Widget>[
+          cell(row.kategori, bold: emphasized || row.kategori.isNotEmpty),
+          cell(row.uraian, bold: emphasized),
+          cell(
+            formatAngkaRupiah(row.jumlah),
+            bold: emphasized,
+            alignRight: true,
+            color: row.isBalance && row.jumlah < 0 ? scheme.error : null,
+          ),
+          cell(row.keterangan, bold: row.isBalance),
+        ],
+      );
+    }
+
+    return HoverCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SectionTitle(
+            title: store.strings.t(
+              '2. LPJ Keuangan (Bendahara/Divisi Dana)',
+              '2. Financial Report (Treasurer/Fund Division)',
+            ),
+            icon: Icons.table_chart_outlined,
+            trailing: OutlinedButton.icon(
+              onPressed: store.canEditFinance
+                  ? () => _downloadLpjKeuangan(context)
+                  : null,
+              icon: Icon(
+                store.canEditFinance ? Icons.description_outlined : Icons.lock,
+              ),
+              label: Text(store.strings
+                  .t('Unduh LPJ Keuangan', 'Download Financial Report')),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            store.strings.t(
+              'Otomatis dari transaksi tercatat. Total masuk, total keluar, '
+                  'dan sisa saldo dihitung aplikasi agar tidak berbeda dari data '
+                  'keuangan. Periksa uraian dan keterangan sebelum diunduh.',
+              'Generated from recorded transactions. Total income, total '
+                  'expenses, and remaining balance are calculated by the app. '
+                  'Check descriptions and notes before downloading.',
+            ),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Semantics(
+            label: store.strings.t(
+              'Tabel LPJ Keuangan Bendahara Divisi Dana',
+              'Financial report table for Treasurer Fund Division',
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: Table(
+                border: TableBorder.all(color: scheme.outlineVariant),
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                columnWidths: const <int, TableColumnWidth>{
+                  0: FlexColumnWidth(1.2),
+                  1: FlexColumnWidth(1.25),
+                  2: FlexColumnWidth(1.2),
+                  3: FlexColumnWidth(1.35),
+                },
+                children: <TableRow>[
+                  TableRow(
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                    ),
+                    children: <Widget>[
+                      cell(store.strings.t('Kategori', 'Category'), bold: true),
+                      cell(store.strings.t('Uraian', 'Description'),
+                          bold: true),
+                      cell(
+                        store.strings.t('Jumlah (Rp)', 'Amount (IDR)'),
+                        bold: true,
+                        alignRight: true,
+                      ),
+                      cell(store.strings.t('Keterangan', 'Notes'), bold: true),
+                    ],
+                  ),
+                  for (int i = 0; i < rows.length; i++) tableRow(rows[i], i),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            store.strings.t(
+              'Keterangan memakai catatan transaksi; bila kosong, aplikasi '
+                  'memakai sumber dana/penerima, lalu kategori atau divisi. '
+                  'Unduh LPJ Keuangan hanya aktif saat sesi keuangan '
+                  'Bendahara/editor terbuka.',
+              'Notes use the transaction note; if empty, the app uses '
+                  'the funding source/payee, then category or division. '
+                  'Download is available only during an open Treasurer/editor '
+                  'finance session.',
+            ),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _budgetsCard(BuildContext context) {

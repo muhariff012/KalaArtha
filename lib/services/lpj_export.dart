@@ -5,6 +5,7 @@ import '../committee.dart';
 import '../format.dart';
 import '../models.dart';
 import '../state.dart' show FinanceAuditEntry;
+import 'lpj_keuangan.dart';
 
 /// Dokumen LPJ siap cetak (HTML dengan CSS print; buka di browser lalu
 /// Cetak → Simpan sebagai PDF). Dibuat lokal, tanpa server, dan AI
@@ -21,7 +22,107 @@ String lpjFileName(Committee committee, DateTime now) {
       '-${now.day.toString().padLeft(2, '0')}.html';
 }
 
+String lpjKeuanganFileName(Committee committee, DateTime now) {
+  final String base =
+      (committee.eventName.isEmpty ? committee.name : committee.eventName)
+          .trim()
+          .replaceAll(RegExp(r'[^A-Za-z0-9 _-]'), '')
+          .replaceAll(RegExp(r'\s+'), '-');
+  return 'LPJ-Keuangan-${base.isEmpty ? 'KalaArtha' : base}'
+      '-${now.year.toString().padLeft(4, '0')}'
+      '-${now.month.toString().padLeft(2, '0')}'
+      '-${now.day.toString().padLeft(2, '0')}.html';
+}
+
 String _esc(String value) => const HtmlEscape().convert(value);
+
+String _lpjKeuanganTableHtml(
+  List<TransactionItem> transactions, {
+  String remainingFundNote = '',
+  bool english = false,
+}) {
+  final List<LpjKeuanganRow> rows = buildLpjKeuanganRows(
+    transactions,
+    remainingFundNote: remainingFundNote,
+    english: english,
+  );
+  final StringBuffer table = StringBuffer()
+    ..write('<table class="lpj-keuangan"><thead><tr>'
+        '<th>${english ? 'Category' : 'Kategori'}</th>'
+        '<th>${english ? 'Description' : 'Uraian'}</th>'
+        '<th class="num">${english ? 'Amount (IDR)' : 'Jumlah (Rp)'}</th>'
+        '<th>${english ? 'Notes' : 'Keterangan'}</th>'
+        '</tr></thead><tbody>');
+  for (final LpjKeuanganRow row in rows) {
+    final String rowClass = row.isBalance
+        ? ' class="balance"'
+        : row.isTotal
+            ? ' class="total"'
+            : '';
+    table.write('<tr$rowClass>'
+        '<td>${_esc(row.kategori)}</td>'
+        '<td>${_esc(row.uraian)}</td>'
+        '<td class="num">${formatAngkaRupiah(row.jumlah)}</td>'
+        '<td>${_esc(row.keterangan)}</td></tr>');
+  }
+  table.write('</tbody></table>');
+  return table.toString();
+}
+
+/// Dokumen LPJ khusus keuangan siap cetak, mengikuti sistematika
+/// Bendahara/Divisi Dana. Berbeda dari LPJ lengkap yang juga memuat
+/// narasi, panitia, rundown, evaluasi, dan lampiran.
+Uint8List buildLpjKeuanganHtml({
+  required Committee committee,
+  required List<TransactionItem> transactions,
+  bool english = false,
+}) {
+  String chairName() {
+    for (final GroupMember member in committee.members) {
+      if (member.role == CommitteeRole.ketua) return member.profileName;
+    }
+    return committee.chair?.personName ?? '-';
+  }
+
+  final String eventName =
+      committee.eventName.isEmpty ? committee.name : committee.eventName;
+  final String html = '<!DOCTYPE html><html lang="id"><head>'
+      '<meta charset="utf-8"><title>${english ? 'Financial Accountability Report' : 'LPJ Keuangan'} ${_esc(eventName)}</title>'
+      '<style>'
+      'body{font-family:Georgia,serif;max-width:820px;margin:40px auto;'
+      'padding:0 24px;color:#111;line-height:1.55}'
+      'h1,h2{font-family:Helvetica,Arial,sans-serif}'
+      'h1{text-align:center;margin-bottom:4px}'
+      '.sub{text-align:center;color:#444;margin-top:0}'
+      'table{border-collapse:collapse;width:100%;margin:12px 0}'
+      'th,td{border:1px solid #999;padding:7px 9px;text-align:left;'
+      'font-size:14px;vertical-align:top}th{background:#eee}'
+      'td.num,th.num{text-align:right;white-space:nowrap}'
+      'tr.total td{font-weight:700;background:#f3f6fb}'
+      'tr.balance td{font-weight:700;background:#e8f5f1}'
+      '.sign{display:flex;gap:24px;margin-top:48px}'
+      '.sign div{flex:1;text-align:center}'
+      '.line{margin-top:72px;border-top:1px solid #111;padding-top:6px}'
+      '@media print{body{margin:0}}'
+      '</style></head><body>'
+      '<h1>${english ? 'ACCOUNTABILITY REPORT' : 'LAPORAN PERTANGGUNGJAWABAN (LPJ)'}</h1>'
+      '<p class="sub">${_esc(eventName)}'
+      '${committee.institution.isEmpty ? '' : '<br>${_esc(committee.institution)}'}'
+      '<br>${_esc(committee.name)} • ${formatTanggal(committee.eventDate)}'
+      '${committee.eventLocation.isEmpty ? '' : ' • ${_esc(committee.eventLocation)}'}'
+      '</p>'
+      '<h2>${english ? '2. Financial Report (Treasurer/Fund Division)' : '2. LPJ Keuangan (Bendahara/Divisi Dana)'}</h2>'
+      '${_lpjKeuanganTableHtml(transactions, remainingFundNote: committee.remainingFundDecision, english: english)}'
+      '<div class="sign">'
+      '<div>${english ? 'Committee Chair' : 'Ketua Panitia'}<div class="line">${_esc(chairName())}</div></div>'
+      '<div>${english ? 'Treasurer' : 'Bendahara'}<div class="line">'
+      '${_esc(committee.treasurer?.profileName ?? '-')}</div></div>'
+      '</div>'
+      '<p style="margin-top:40px;color:#555;font-size:12px">'
+      '${english ? 'Created locally by KalaArtha from recorded transactions. Open this file in a browser, then Print → Save as PDF.' : 'Dokumen dibuat lokal oleh KalaArtha dari transaksi tercatat. Buka berkas ini di browser, lalu Cetak → Simpan sebagai PDF untuk versi PDF.'}</p>'
+      '</body></html>';
+  return Uint8List.fromList(utf8.encode(html));
+}
 
 Uint8List buildLpjHtml({
   required Committee committee,
@@ -29,6 +130,7 @@ Uint8List buildLpjHtml({
   required List<TaskItem> tasks,
   required List<ScheduleItem> schedules,
   List<FinanceAuditEntry> auditLog = const <FinanceAuditEntry>[],
+  bool english = false,
 }) {
   final int income = transactions
       .where((TransactionItem t) => t.isIncome)
@@ -72,14 +174,17 @@ Uint8List buildLpjHtml({
         'table{border-collapse:collapse;width:100%;margin:12px 0}'
         'th,td{border:1px solid #999;padding:6px 8px;text-align:left;'
         'font-size:14px}th{background:#eee}'
-        'td.num,th.num{text-align:right}'
+        'td.num,th.num{text-align:right;white-space:nowrap}'
+        'tr.total td{font-weight:700;background:#f3f6fb}'
+        'tr.balance td{font-weight:700;background:#e8f5f1}'
         '.sign{display:flex;gap:24px;margin-top:48px}'
         '.sign div{flex:1;text-align:center}'
         '.line{margin-top:72px;border-top:1px solid #111;padding-top:6px}'
         '@media print{body{margin:0}h2{page-break-before:always}'
         'h2:first-of-type{page-break-before:auto}}'
         '</style></head><body>')
-    ..write('<h1>LAPORAN PERTANGGUNGJAWABAN (LPJ)</h1>')
+    ..write(
+        '<h1>${english ? 'ACCOUNTABILITY REPORT' : 'LAPORAN PERTANGGUNGJAWABAN (LPJ)'}</h1>')
     ..write(
       '<p class="sub">${_esc(committee.eventName.isEmpty ? committee.name : committee.eventName)}'
       '${committee.institution.isEmpty ? '' : '<br>${_esc(committee.institution)}'}'
@@ -111,13 +216,14 @@ Uint8List buildLpjHtml({
         '<td>${_esc(s.location)}</td><td>${_esc(s.pic)}</td>'
         '<td>${s.sessionStatus.label}</td></tr>');
   }
-  h.write('</table><h2>4. Laporan Keuangan</h2>'
-      '<table><tr><th>Keterangan</th><th class="num">Nominal</th></tr>'
-      '<tr><td>Total pemasukan</td><td class="num">${formatRupiah(income)}</td></tr>'
-      '<tr><td>Total pengeluaran</td><td class="num">${formatRupiah(expense)}</td></tr>'
-      '<tr><td><strong>Sisa dana</strong></td>'
-      '<td class="num"><strong>${formatRupiah(balance)}</strong></td></tr>'
-      '</table>');
+  h.write('</table><h2>4. LPJ Keuangan (Bendahara/Divisi Dana)</h2>');
+  h.write(
+    _lpjKeuanganTableHtml(
+      transactions,
+      remainingFundNote: committee.remainingFundDecision,
+      english: english,
+    ),
+  );
   h.write('<h3>RAB vs Realisasi per Divisi</h3><table>'
       '<tr><th>Divisi</th><th class="num">Pagu</th>'
       '<th class="num">RAB Item</th><th class="num">Realisasi</th>'
@@ -207,8 +313,8 @@ Uint8List buildLpjHtml({
     h.write('</table>');
   }
   h.write('<h2>Pengesahan</h2><div class="sign">'
-      '<div>Ketua Panitia<div class="line">${_esc(chairName())}</div></div>'
-      '<div>Bendahara<div class="line">'
+      '<div>${english ? 'Committee Chair' : 'Ketua Panitia'}<div class="line">${_esc(chairName())}</div></div>'
+      '<div>${english ? 'Treasurer' : 'Bendahara'}<div class="line">'
       '${_esc(committee.treasurer?.profileName ?? '-')}</div></div>'
       '<div>Pembina<div class="line">'
       '${_esc(committee.supervisorName.isEmpty ? '(nama pembina)' : committee.supervisorName)}'

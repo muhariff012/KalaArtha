@@ -50,7 +50,8 @@ void main() {
       // Nama wajib: Mulai tanpa nama tidak masuk aplikasi.
       await tester.tap(find.text('Mulai'));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Nama wajib diisi — isi nama Anda dulu, ya.'), findsOneWidget);
+      expect(find.text('Nama wajib diisi — isi nama Anda dulu, ya.'),
+          findsOneWidget);
 
       await tester.enterText(find.byType(TextFormField), 'Alya');
       await tester.tap(find.text('Bendahara'));

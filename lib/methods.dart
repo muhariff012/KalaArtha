@@ -22,8 +22,7 @@ const List<ProjectMethod> projectMethods = <ProjectMethod>[
       'Adaptasi: retrospective memperbaiki cara kerja tiap sprint',
       'Increment: hasil nyata yang bisa diuji setiap sprint',
     ],
-    bestFor:
-        'Produk yang kebutuhannya berubah cepat dan butuh umpan balik '
+    bestFor: 'Produk yang kebutuhannya berubah cepat dan butuh umpan balik '
         'pengguna secara berkala.',
     steps: <MethodStep>[
       MethodStep(
@@ -76,8 +75,7 @@ const List<ProjectMethod> projectMethods = <ProjectMethod>[
       'Kebutuhan dibekukan di awal agar estimasi stabil',
       'Pengujian terpusat setelah implementasi selesai',
     ],
-    bestFor:
-        'Proyek dengan kebutuhan jelas dan stabil, mis. sistem regulasi, '
+    bestFor: 'Proyek dengan kebutuhan jelas dan stabil, mis. sistem regulasi, '
         'konstruksi, atau migrasi terencana.',
     steps: <MethodStep>[
       MethodStep(
@@ -123,8 +121,7 @@ const List<ProjectMethod> projectMethods = <ProjectMethod>[
     name: 'Kanban',
     tagline: 'Visualisasi alur kerja, batasi WIP, tarik pekerjaan saat siap',
     icon: Icons.view_kanban,
-    description:
-        'Kanban memvisualisasikan pekerjaan pada papan berkolom '
+    description: 'Kanban memvisualisasikan pekerjaan pada papan berkolom '
         '(mis. Belum Mulai → Sedang Dikerjakan → Selesai). Tim membatasi '
         'work in progress (WIP) agar tidak terlalu banyak pekerjaan '
         'setengah jadi, dan anggota menarik (pull) tugas baru hanya ketika '
@@ -136,8 +133,7 @@ const List<ProjectMethod> projectMethods = <ProjectMethod>[
       'Sistem tarik (pull), bukan dorong (push)',
       'Ukur lead time dan perbaiki hambatan (bottleneck)',
     ],
-    bestFor:
-        'Pekerjaan operasional dan dukungan yang datang terus-menerus '
+    bestFor: 'Pekerjaan operasional dan dukungan yang datang terus-menerus '
         'tanpa tenggat sprint yang kaku.',
     steps: <MethodStep>[
       MethodStep(
@@ -183,8 +179,7 @@ const List<ProjectMethod> projectMethods = <ProjectMethod>[
       'Backward pass: hitung late start, late finish, dan float',
       'Fokus pengawasan pada aktivitas ber-float nol (kritis)',
     ],
-    bestFor:
-        'Proyek dengan banyak aktivitas saling bergantung dan tenggat '
+    bestFor: 'Proyek dengan banyak aktivitas saling bergantung dan tenggat '
         'akhir yang tidak bisa digeser.',
     steps: <MethodStep>[
       MethodStep(
@@ -231,8 +226,7 @@ const List<ProjectMethod> projectMethods = <ProjectMethod>[
       'σ = (P − O) / 6 mengukur ketidakpastian',
       'Gabungkan TE pada jalur kritis untuk peluang tenggat',
     ],
-    bestFor:
-        'Proyek baru/riset yang durasinya sulit ditebak dan butuh '
+    bestFor: 'Proyek baru/riset yang durasinya sulit ditebak dan butuh '
         'perkiraan peluang selesai.',
     steps: <MethodStep>[
       MethodStep(
@@ -266,8 +260,7 @@ const List<ProjectMethod> projectMethods = <ProjectMethod>[
     name: 'Gantt Chart',
     tagline: 'Garis waktu visual: batang tugas sepanjang kalender',
     icon: Icons.bar_chart,
-    description:
-        'Diagram Gantt menampilkan tugas sebagai batang horizontal '
+    description: 'Diagram Gantt menampilkan tugas sebagai batang horizontal '
         'sepanjang sumbu waktu, lengkap dengan tanggal mulai, selesai, '
         'ketergantungan antar-tugas, dan penanda milestone. Sekilas pandang '
         'terlihat siapa mengerjakan apa, kapan, dan di mana jadwal '
@@ -278,8 +271,7 @@ const List<ProjectMethod> projectMethods = <ProjectMethod>[
       'Milestone ditandai sebagai titik pencapaian penting',
       'Kemajuan ditandai arsiran pada batang tugas',
     ],
-    bestFor:
-        'Mengomunikasikan jadwal ke stakeholder dan melihat tumpang '
+    bestFor: 'Mengomunikasikan jadwal ke stakeholder dan melihat tumpang '
         'tindih beban tim dalam satu gambar.',
     steps: <MethodStep>[
       MethodStep(

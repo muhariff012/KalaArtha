@@ -203,12 +203,12 @@ void main() {
       expect(find.text('Glosarium Istilah'), findsOneWidget);
       expect(find.text('Bendahara'), findsWidgets);
       await tester.scrollUntilVisible(
-        find.text('Server Sendiri'),
+        find.text('Server Real-Time'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Server Sendiri'), findsOneWidget);
+      expect(find.text('Server Real-Time'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   });

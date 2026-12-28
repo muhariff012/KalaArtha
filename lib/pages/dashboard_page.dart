@@ -78,7 +78,7 @@ class DashboardPage extends StatelessWidget {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -235,6 +235,7 @@ class DashboardPage extends StatelessWidget {
             value: value,
             formatter: formatter ?? formatRupiah,
             style: theme.textTheme.headlineSmall?.copyWith(
+              fontSize: MediaQuery.sizeOf(context).width < 600 ? 19 : null,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -338,11 +339,13 @@ class DashboardPage extends StatelessWidget {
                     ),
               ),
               const SizedBox(width: 10),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  '$done dari ${store.activeTasks.length} tugas selesai',
-                  style: Theme.of(context).textTheme.bodySmall,
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    '$done dari ${store.activeTasks.length} tugas selesai',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
               ),
             ],

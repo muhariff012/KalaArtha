@@ -2,7 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kalaartha/design_tokens.dart';
 
+/// Padding isi halaman: ringkas di ponsel, lega di desktop.
+EdgeInsets pagePadding(BuildContext context) {
+  final double width = MediaQuery.sizeOf(context).width;
+  if (width < 600) return const EdgeInsets.fromLTRB(16, 10, 16, 96);
+  return const EdgeInsets.fromLTRB(28, 12, 28, 28);
+}
+
 /// Kepala halaman: judul besar + subjudul + aksi di kanan.
+/// Di ponsel aksi turun ke bawah judul agar tidak berebut lebar.
 class PageHeader extends StatelessWidget {
   const PageHeader({
     super.key,
@@ -18,44 +26,63 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final bool phone = MediaQuery.sizeOf(context).width < 600;
+    final List<Widget> visibleActions =
+        actions.where((Widget action) => action is! SizedBox).toList();
+    final Widget heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: phone
+                ? theme.textTheme.headlineSmall
+                : theme.textTheme.headlineMedium,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 28, 32, 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(
-            child: Column(
+      padding: phone
+          ? const EdgeInsets.fromLTRB(16, 16, 16, 6)
+          : const EdgeInsets.fromLTRB(32, 28, 32, 8),
+      child: phone
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                heading,
+                if (visibleActions.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: visibleActions,
+                  ),
+                ],
+              ],
+            )
+          : Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                Expanded(child: heading),
+                Flexible(
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: visibleActions,
                   ),
                 ),
               ],
             ),
-          ),
-          Flexible(
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 10,
-              runSpacing: 10,
-              children: actions
-                  .where((Widget action) => action is! SizedBox)
-                  .toList(),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -93,7 +120,10 @@ class _HoverCardState extends State<HoverCard> {
         highlighted && !reducedMotion(context) ? -2 : 0,
         0,
       ),
-      padding: widget.padding,
+      padding: MediaQuery.sizeOf(context).width < 600 &&
+              widget.padding == const EdgeInsets.all(20)
+          ? const EdgeInsets.all(16)
+          : widget.padding,
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -114,7 +144,10 @@ class _HoverCardState extends State<HoverCard> {
           ),
         ],
       ),
-      child: widget.child,
+      child: Material(
+        color: Colors.transparent,
+        child: widget.child,
+      ),
     );
     if (widget.onTap == null) {
       return MouseRegion(
@@ -165,7 +198,7 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    return Row(
+    final Widget heading = Row(
       children: <Widget>[
         if (icon != null) ...<Widget>[
           Icon(icon, size: 20, color: theme.colorScheme.primary),
@@ -179,7 +212,24 @@ class SectionTitle extends StatelessWidget {
             ),
           ),
         ),
-        if (trailing != null) trailing!,
+      ],
+    );
+    if (trailing == null) return heading;
+    if (MediaQuery.sizeOf(context).width < 600) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          heading,
+          const SizedBox(height: 8),
+          Align(alignment: Alignment.centerLeft, child: trailing!),
+        ],
+      );
+    }
+    return Row(
+      children: <Widget>[
+        Expanded(child: heading),
+        const SizedBox(width: 12),
+        trailing!,
       ],
     );
   }

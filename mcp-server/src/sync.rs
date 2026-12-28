@@ -27,9 +27,10 @@ use std::fs;
 use std::io::{Read, Write};
 use std::collections::HashMap;
 use std::net::{TcpListener, TcpStream};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub struct SyncServer {
     pub data_dir: PathBuf,
@@ -97,8 +98,14 @@ impl SyncServer {
             if let Some(value) = lower.strip_prefix("authorization:") {
                 let value = value.trim();
                 if let Some(token) = value.strip_prefix("bearer ") {
-                    // Bandingkan hash, bukan token mentah.
-                    return hash_token(token.trim()) == self.token_hash;
+                    // Bandingkan hash secara constant-time, bukan
+                    // token mentah.
+                    let candidate = hash_token(token.trim());
+                    let mut diff = 0u8;
+                    for i in 0..32 {
+                        diff |= candidate[i] ^ self.token_hash[i];
+                    }
+                    return diff == 0;
                 }
             }
         }
@@ -234,7 +241,7 @@ impl SyncServer {
         (200, json!({"revision": revision, "updatedAt": now_unix()}))
     }
 
-    pub fn serve(&self, port: u16) -> Result<(), String> {
+    pub fn serve(self: Arc<Self>, port: u16) -> Result<(), String> {
         let listener = TcpListener::bind(("0.0.0.0", port))
             .map_err(|error| format!("Port {port} tidak dapat dibuka: {error}"))?;
         println!(
@@ -242,6 +249,7 @@ impl SyncServer {
              (data: {}). Salin URL + token ke Pengaturan aplikasi.",
             self.data_dir.display()
         );
+        let active = Arc::new(AtomicUsize::new(0));
         for stream in listener.incoming() {
             match stream {
                 Ok(stream) => {
@@ -261,7 +269,18 @@ impl SyncServer {
                         );
                         continue;
                     }
-                    let _ = self.handle_stream(stream);
+                    // Satu thread per koneksi (maks. 64) agar koneksi
+                    // lambat tidak memblokir perangkat lain.
+                    if active.fetch_add(1, Ordering::SeqCst) >= 64 {
+                        active.fetch_sub(1, Ordering::SeqCst);
+                        continue;
+                    }
+                    let server = Arc::clone(&self);
+                    let active = Arc::clone(&active);
+                    std::thread::spawn(move || {
+                        let _ = server.handle_stream(stream);
+                        active.fetch_sub(1, Ordering::SeqCst);
+                    });
                 }
                 Err(error) => eprintln!("Koneksi gagal: {error}"),
             }
@@ -273,6 +292,7 @@ impl SyncServer {
     fn allow_request(&self, ip: &str) -> bool {
         let minute = now_unix() / 60;
         let mut rate = self.rate.lock().unwrap();
+        rate.retain(|_, value| value.0 == minute);
         let entry = rate.entry(ip.to_string()).or_insert((minute, 0));
         if entry.0 != minute {
             *entry = (minute, 0);
@@ -282,6 +302,9 @@ impl SyncServer {
     }
 
     fn handle_stream(&self, mut stream: TcpStream) -> std::io::Result<()> {
+        // Anti slowloris: koneksi menggantung diputus 10 detik.
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
         let mut buffer = Vec::new();
         let mut chunk = [0u8; 8192];
         let mut header_end = None;

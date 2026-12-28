@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kalaartha/committee.dart';
 import 'package:kalaartha/models.dart';
 import 'package:kalaartha/services/lpj_export.dart';
+import 'package:kalaartha/services/sync_service.dart';
 import 'package:kalaartha/state.dart';
 
 Position _byTitle(AppStore store, String title) =>
@@ -203,6 +204,19 @@ void main() {
       expect(store.activeCommittee!.inviteCode.length, 'KALA-'.length + 8);
       expect(isValidInviteCode('KALA-7K2QX9'), isTrue);
       expect(isValidInviteCode(store.activeCommittee!.inviteCode), isTrue);
+    });
+  });
+
+  group('URL server', () {
+    test('HTTPS dan HTTP lokal boleh, HTTP publik ditolak', () {
+      expect(validateServerUrl('https://server.example:8787'), isNull);
+      expect(validateServerUrl('http://192.168.1.10:8787'), isNull);
+      expect(validateServerUrl('http://localhost:8787'), isNull);
+      expect(
+        validateServerUrl('http://server.example:8787'),
+        contains('HTTP ke internet publik ditolak'),
+      );
+      expect(validateServerUrl('ftp://server.example'), isNotNull);
     });
   });
 }

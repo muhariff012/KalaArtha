@@ -111,11 +111,33 @@ class HelpPage extends StatelessWidget {
           'siapa pun.',
     ),
     (
+      q: 'Bagaimana cara menyambungkan server real-time?',
+      a: '1) Jalankan server pendamping KalaArtha (sync-serve) di '
+          'komputer/server Anda dan buat token. 2) Buka Pengaturan → '
+          'Integrasi Real-Time, pilih Real-Time, tempel URL + token. '
+          '3) Tekan Tes Koneksi sampai indikator hijau bertuliskan '
+          'Server terhubung. 4) Tekan Sinkronkan Sekarang. HP lain '
+          'restore Backup Acara dari perangkat pertama dulu agar '
+          'identitas acaranya sama, lalu memakai URL + token yang sama. '
+          'Panduan lengkap: docs/PANDUAN-SERVER-REALTIME.md.',
+    ),
+    (
+      q: 'Apa arti indikator server di atas aplikasi?',
+      a: 'Mode lokal berarti data hanya di HP ini. Server belum '
+          'diatur/dites berarti URL-token belum lengkap atau belum '
+          'diperiksa. Hijau Server terhubung berarti server menjawab. '
+          'Menunggu sinkron berarti ada perubahan di antrean. Merah '
+          'Server tidak terhubung berarti server/jaringan/URL/token '
+          'perlu diperiksa. Online saja belum berarti server '
+          'KalaArtha terhubung.',
+    ),
+    (
       q: 'Bagaimana cara deploy di server sendiri?',
-      a: 'Jalankan server MCP Rust di komputer/server Anda sendiri '
-          'sesuai docs/DEPLOY-SERVER-SENDIRI.md. Data tetap milik Anda; '
-          'tidak ada layanan pihak ketiga yang wajib. Sinkronisasi '
-          'multi-perangkat real-time belum tersedia.',
+      a: 'Server sinkronisasi dan server MCP Rust dijalankan di '
+          'komputer/server Anda sendiri. Data tetap milik Anda; tidak '
+          'ada layanan pihak ketiga yang wajib. Panduan pemula ada di '
+          'docs/PANDUAN-SERVER-REALTIME.md, panduan deploy lengkap di '
+          'docs/DEPLOY-SERVER-SENDIRI.md.',
     ),
   ];
 
@@ -188,10 +210,17 @@ class HelpPage extends StatelessWidget {
           'dimulai setelah tahap sebelumnya selesai.',
     ),
     (
-      term: 'Server Sendiri',
-      meaning: 'Server MCP Rust yang Anda jalankan di komputer/server '
-          'Anda sendiri untuk AI jadwal/tugas, dengan token dan data '
-          'yang Anda kendalikan.',
+      term: 'Server Real-Time',
+      meaning: 'Server pendamping KalaArtha yang Anda jalankan sendiri '
+          'agar data acara tersinkron antar-perangkat. Aplikasi '
+          'menyambung memakai URL + token; indikator hijau Server '
+          'terhubung berarti server menjawab.',
+    ),
+    (
+      term: 'Server MCP',
+      meaning: 'Server Rust terpisah untuk AI jadwal/tugas/struktur. '
+          'AI hanya membuat Usulan AI dan tidak dapat mengakses '
+          'keuangan.',
     ),
     (
       term: 'Kode invite',
@@ -207,7 +236,8 @@ class HelpPage extends StatelessWidget {
     (
       term: 'Mode Lokal',
       meaning: 'Data grup tersimpan persisten di satu perangkat tanpa '
-          'akun server. Berbagi antar-perangkat lewat ekspor berkas.',
+          'server. Untuk antar-perangkat, nyalakan Mode Real-Time '
+          'atau berbagi lewat ekspor/backup berkas.',
     ),
   ];
 
@@ -223,7 +253,7 @@ class HelpPage extends StatelessWidget {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[

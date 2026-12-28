@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:kalaartha/committee.dart';
 import 'package:kalaartha/finance_password.dart';
 import 'package:kalaartha/format.dart';
+import 'package:kalaartha/l10n/app_strings.dart';
 import 'package:kalaartha/models.dart';
 import 'package:kalaartha/services/ai_team_service.dart';
 import 'package:kalaartha/services/connectivity_service.dart';
@@ -144,6 +145,7 @@ class AppStore extends ChangeNotifier {
   static const String _kThemeMode = 'theme_mode';
   static const String _kAccent = 'accent_color';
   static const String _kNotifications = 'notifications_enabled';
+  static const String _kLanguage = 'app_language';
   static const String _kGroupState = 'group_state_v1';
   static const String _kIntegration = 'integration_settings_v1';
   bool _groupPersistenceReady = false;
@@ -170,6 +172,7 @@ class AppStore extends ChangeNotifier {
       profileName = prefs.getString(_kProfileName) ?? '';
       profilePhotoBase64 = prefs.getString(_kProfilePhoto);
       notificationsEnabled = prefs.getBool(_kNotifications) ?? true;
+      language = AppLanguage.fromCode(prefs.getString(_kLanguage));
       final String? mode = prefs.getString(_kThemeMode);
       themeMode = ThemeMode.values.firstWhere(
         (ThemeMode m) => m.name == mode,
@@ -403,7 +406,9 @@ class AppStore extends ChangeNotifier {
   Timer? _onlineTimer;
 
   String get onlineLabel {
-    if (isOnline == null) return 'Memeriksa koneksi…';
+    if (isOnline == null) {
+      return strings.t('Memeriksa koneksi…', 'Checking connection…');
+    }
     return isOnline! ? 'Online' : 'Offline';
   }
 
@@ -447,6 +452,7 @@ class AppStore extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     stopConnectivityMonitoring();
+    _syncDebounce?.cancel();
     super.dispose();
   }
 
@@ -496,6 +502,10 @@ class AppStore extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.light;
   Color accent = const Color(0xFF2563EB);
   bool notificationsEnabled = true;
+  AppLanguage language = AppLanguage.indonesian;
+
+  AppStrings get strings => AppStrings(language);
+  bool get isEnglish => language == AppLanguage.english;
 
   // --- Integrasi Real-Time/Database API & MCP/AI (Pengaturan) ---
   /// 'lokal' atau 'realtime'.
@@ -506,6 +516,14 @@ class AppStore extends ChangeNotifier {
   DateTime? syncLastAt;
   bool syncPending = false;
   bool syncBusy = false;
+
+  /// Hasil pemeriksaan server terakhir pada sesi ini.
+  /// Null berarti belum dites; jangan mengklaim terhubung hanya
+  /// karena URL sudah diisi atau perangkat sedang online.
+  bool? syncConnected;
+  DateTime? syncLastCheckedAt;
+  bool _syncChecking = false;
+  bool _syncConflict = false;
   final Map<String, int> _syncRevisions = <String, int>{};
   Timer? _syncDebounce;
 
@@ -523,6 +541,103 @@ class AppStore extends ChangeNotifier {
 
   bool get realtimeEnabled =>
       syncMode == 'realtime' && syncUrl.trim().isNotEmpty;
+
+  /// Keadaan untuk indikator server real-time di kerangka aplikasi,
+  /// Pengaturan, dan Bantuan.
+  RealtimeConnectionState get realtimeConnectionState {
+    if (syncMode != 'realtime') return RealtimeConnectionState.local;
+    if (syncUrl.trim().isEmpty || syncToken.trim().isEmpty) {
+      return RealtimeConnectionState.notConfigured;
+    }
+    if (_syncConflict) return RealtimeConnectionState.conflict;
+    if (syncBusy) {
+      return _syncChecking
+          ? RealtimeConnectionState.checking
+          : RealtimeConnectionState.syncing;
+    }
+    if (syncPending) return RealtimeConnectionState.pending;
+    if (syncConnected == true) return RealtimeConnectionState.connected;
+    if (syncConnected == false) {
+      return RealtimeConnectionState.disconnected;
+    }
+    return RealtimeConnectionState.notChecked;
+  }
+
+  String get realtimeConnectionLabel =>
+      realtimeConnectionState.labelFor(isEnglish);
+
+  String get realtimeConnectionDetail {
+    switch (realtimeConnectionState) {
+      case RealtimeConnectionState.local:
+        return strings.t(
+          'Data hanya di perangkat ini. Nyalakan Real-Time di '
+              'Pengaturan bila ingin tersinkron antar-perangkat.',
+          'Data is only on this device. Turn on Real-Time in '
+              'Settings to sync across devices.',
+        );
+      case RealtimeConnectionState.notConfigured:
+        return strings.t(
+          'Isi URL dan token server di Pengaturan, lalu tekan '
+              'Tes Koneksi.',
+          'Enter the server URL and token in Settings, then tap '
+              'Test Connection.',
+        );
+      case RealtimeConnectionState.notChecked:
+        return strings.t(
+          'URL dan token sudah diisi, tetapi server belum dites '
+              'pada sesi ini.',
+          'The URL and token are filled in, but the server has not '
+              'been tested in this session.',
+        );
+      case RealtimeConnectionState.checking:
+        return strings.t(
+          'Aplikasi sedang menghubungi server KalaArtha Anda.',
+          'The app is contacting your KalaArtha server.',
+        );
+      case RealtimeConnectionState.connected:
+        return syncLastAt == null
+            ? strings.t(
+                'Server menjawab. Tekan Sinkronkan Sekarang untuk '
+                    'memastikan data acara sama.',
+                'The server responded. Tap Sync Now to make sure the '
+                    'event data matches.',
+              )
+            : strings.t(
+                'Server menjawab dan data terakhir tersinkron '
+                    '${formatTanggalSingkat(syncLastAt!)} '
+                    '${formatJamMenit(syncLastAt!)}.',
+                'The server responded and data last synced on '
+                    '${formatTanggalSingkat(syncLastAt!)} '
+                    '${formatJamMenit(syncLastAt!)}.',
+              );
+      case RealtimeConnectionState.syncing:
+        return strings.t(
+          'Data acara sedang dikirim dan diambil dari server.',
+          'Event data is being sent to and fetched from the server.',
+        );
+      case RealtimeConnectionState.pending:
+        return strings.t(
+          'Ada perubahan yang belum sampai ke server. Periksa '
+              'koneksi, lalu tekan Sinkronkan Sekarang.',
+          'Some changes have not reached the server. Check the '
+              'connection, then tap Sync Now.',
+        );
+      case RealtimeConnectionState.disconnected:
+        return strings.t(
+          'Server belum menjawab. Periksa server menyala, URL, '
+              'token, dan jaringan, lalu Tes Koneksi lagi.',
+          'The server is not responding. Check that it is running, '
+              'then verify the URL, token, and network and test again.',
+        );
+      case RealtimeConnectionState.conflict:
+        return strings.t(
+          'Data keuangan berbeda di dua perangkat dan tidak '
+              'ditimpa otomatis. Samakan bersama Bendahara.',
+          'Finance data differs between two devices and was not '
+              'overwritten automatically. Reconcile it with the treasurer.',
+        );
+    }
+  }
 
   String get maskedSyncToken => _maskToken(syncToken);
   String get maskedMcpToken => _maskToken(mcpToken);
@@ -552,9 +667,14 @@ class AppStore extends ChangeNotifier {
       revisions.forEach((String k, dynamic v) {
         if (v is num) _syncRevisions[k] = v.toInt();
       });
-      syncStatus = realtimeEnabled
-          ? 'Real-time aktif, belum sinkron sesi ini'
-          : 'Mode lokal';
+      syncConnected = null;
+      syncLastCheckedAt = null;
+      _syncConflict = false;
+      syncStatus = syncMode != 'realtime'
+          ? 'Mode lokal'
+          : syncUrl.trim().isEmpty || syncToken.trim().isEmpty
+              ? 'Server belum diatur: isi URL dan token'
+              : 'Server belum dites pada sesi ini';
     } on Object {
       // Pengaturan integrasi rusak: kembali ke mode lokal aman.
     }
@@ -589,10 +709,21 @@ class AppStore extends ChangeNotifier {
     bool? aiAllowTask,
     bool? aiAllowStructure,
   }) {
+    final bool syncConfigChanged =
+        (syncMode != null && syncMode != this.syncMode) ||
+            (syncUrl != null && syncUrl.trim() != this.syncUrl) ||
+            (syncToken != null &&
+                syncToken.trim().isNotEmpty &&
+                syncToken.trim() != this.syncToken);
     if (syncMode != null) this.syncMode = syncMode;
     if (syncUrl != null) this.syncUrl = syncUrl.trim();
     if (syncToken != null && syncToken.isNotEmpty) {
       this.syncToken = syncToken.trim();
+    }
+    if (syncConfigChanged) {
+      syncConnected = null;
+      syncLastCheckedAt = null;
+      _syncConflict = false;
     }
     if (mcpEnabled != null) this.mcpEnabled = mcpEnabled;
     if (mcpAddress != null) this.mcpAddress = mcpAddress.trim();
@@ -604,9 +735,15 @@ class AppStore extends ChangeNotifier {
     if (aiAllowStructure != null) {
       this.aiAllowStructure = aiAllowStructure;
     }
-    syncStatus = realtimeEnabled
-        ? (syncPending ? 'Ada perubahan menunggu sinkron' : 'Real-time aktif')
-        : 'Mode lokal';
+    if (syncConfigChanged || this.syncMode != 'realtime') {
+      syncStatus = this.syncMode != 'realtime'
+          ? 'Mode lokal'
+          : this.syncUrl.trim().isEmpty || this.syncToken.trim().isEmpty
+              ? 'Server belum diatur: isi URL dan token'
+              : syncPending
+                  ? 'Ada perubahan menunggu sinkron'
+                  : 'Server belum dites pada sesi ini';
+    }
     _persistIntegrationSettings();
     notifyListeners();
   }
@@ -615,21 +752,37 @@ class AppStore extends ChangeNotifier {
       SyncApiClient(baseUrl: syncUrl, token: syncToken);
 
   Future<String> testSyncConnection() async {
-    if (syncUrl.trim().isEmpty) {
-      syncStatus = 'Isi URL server dulu';
+    final String? urlError = validateServerUrl(syncUrl);
+    if (urlError != null) {
+      syncConnected = false;
+      syncLastCheckedAt = DateTime.now();
+      syncStatus = urlError;
+      notifyListeners();
+      return syncStatus;
+    }
+    if (syncToken.trim().isEmpty) {
+      syncConnected = false;
+      syncLastCheckedAt = DateTime.now();
+      syncStatus = 'Isi token server dulu, lalu Tes Koneksi lagi.';
       notifyListeners();
       return syncStatus;
     }
     syncBusy = true;
+    _syncChecking = true;
     notifyListeners();
     try {
       final Map<String, dynamic> health = await _syncClient.health();
+      syncConnected = true;
+      _syncConflict = false;
       syncStatus = 'Terhubung ke ${health['service'] ?? 'server'} '
           'v${health['version'] ?? '?'}';
     } on Object catch (error) {
+      syncConnected = false;
       syncStatus = 'Tidak terhubung: $error';
     }
+    syncLastCheckedAt = DateTime.now();
     syncBusy = false;
+    _syncChecking = false;
     notifyListeners();
     return syncStatus;
   }
@@ -653,8 +806,26 @@ class AppStore extends ChangeNotifier {
       notifyListeners();
       return syncStatus;
     }
+    final String? urlError = validateServerUrl(syncUrl);
+    if (urlError != null) {
+      syncConnected = false;
+      syncLastCheckedAt = DateTime.now();
+      syncStatus = urlError;
+      syncPending = true;
+      notifyListeners();
+      return syncStatus;
+    }
+    if (syncToken.trim().isEmpty) {
+      syncConnected = false;
+      syncLastCheckedAt = DateTime.now();
+      syncStatus = 'Isi token server dulu, lalu sinkronkan lagi.';
+      syncPending = true;
+      notifyListeners();
+      return syncStatus;
+    }
     if (syncBusy) return syncStatus;
     syncBusy = true;
+    _syncChecking = false;
     syncStatus = 'Menyinkronkan...';
     notifyListeners();
     try {
@@ -673,6 +844,9 @@ class AppStore extends ChangeNotifier {
           syncStatus = 'Konflik keuangan (${merged.financeConflicts} data): '
               'tidak ditimpa otomatis. Samakan manual bersama '
               'bendahara, lalu sinkronkan lagi.';
+          syncConnected = true;
+          syncLastCheckedAt = DateTime.now();
+          _syncConflict = true;
           syncPending = true;
           syncBusy = false;
           notifyListeners();
@@ -688,15 +862,23 @@ class AppStore extends ChangeNotifier {
         clientId: currentUserName.isEmpty ? 'perangkat' : currentUserName,
       );
       _syncRevisions[committee.id] = revision;
+      syncConnected = true;
+      syncLastCheckedAt = DateTime.now();
+      _syncConflict = false;
       syncPending = false;
       syncLastAt = DateTime.now();
       syncStatus = 'Tersinkron (revisi $revision)';
       _persistIntegrationSettings();
       _persistGroupState();
     } on SyncConflictException {
+      syncConnected = true;
+      syncLastCheckedAt = DateTime.now();
+      _syncConflict = true;
       syncStatus = 'Server berubah saat sinkron; coba lagi.';
       syncPending = true;
     } on Object catch (error) {
+      syncConnected = false;
+      syncLastCheckedAt = DateTime.now();
       syncStatus = 'Offline/gagal: perubahan di antrean. $error';
       syncPending = true;
     }
@@ -1138,8 +1320,11 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
-  /// Reset lupa password oleh Ketua dengan konfirmasi eksplisit.
+  /// Reset password oleh Ketua: wajib password lama + konfirmasi
+  /// eksplisit, agar pemegang perangkat tidak dapat mengambil alih
+  /// keuangan hanya dengan mengganti peran lokal.
   String? resetFinancePassword({
+    required String oldPassword,
     required String newPassword,
     required String newConfirmation,
     required bool chairConfirmed,
@@ -1151,6 +1336,17 @@ class AppStore extends ChangeNotifier {
     }
     if (actingRole != CommitteeRole.ketua) {
       return 'Reset password hanya dilakukan Ketua.';
+    }
+    if (committee.hasFinancePassword &&
+        !verifyFinancePassword(
+          oldPassword,
+          saltBase64: committee.financePasswordSalt,
+          hashBase64: committee.financePasswordHash,
+          iterations: committee.financePasswordIterations,
+        )) {
+      _auditFinance('reset_password_keuangan', 'password_lama_salah');
+      _persistGroupState();
+      return 'Password lama salah. Reset ditolak.';
     }
     final String? strength = validateFinancePasswordStrength(newPassword);
     if (strength != null) return strength;
@@ -3710,6 +3906,14 @@ class AppStore extends ChangeNotifier {
   }
 
   // Pengaturan ---------------------------------------------------------------
+
+  void setLanguage(AppLanguage value) {
+    language = value;
+    _persist(
+      (SharedPreferences prefs) => prefs.setString(_kLanguage, value.code),
+    );
+    notifyListeners();
+  }
 
   void setThemeMode(ThemeMode mode) {
     themeMode = mode;

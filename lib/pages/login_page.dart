@@ -42,22 +42,23 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final bool phone = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(phone ? 16 : 24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: Card(
               child: Padding(
-                padding: const EdgeInsets.all(28),
+                padding: EdgeInsets.all(phone ? 20 : 28),
                 child: Form(
                   key: _formKey,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      const Center(child: KalaArthaLogo(size: 72)),
+                      Center(child: KalaArthaLogo(size: phone ? 54 : 72)),
                       const SizedBox(height: 16),
                       Text(
                         'KalaArtha',
@@ -77,16 +78,16 @@ class _LoginPageState extends State<LoginPage> {
                       const Center(
                         child: Chip(
                           avatar: Icon(Icons.computer, size: 18),
-                          label: Text('Mode Lokal (data di perangkat Anda)'),
+                          label: Text('Mode Lokal • data di perangkat'),
                         ),
                       ),
                       const SizedBox(height: 20),
                       TextFormField(
                         controller: _name,
-                        autofocus: true,
+                        autofocus: !phone,
                         decoration: const InputDecoration(
                           labelText: 'Nama Anda',
-                          hintText: 'mis. Alya',
+                          hintText: 'mis. Raka',
                           prefixIcon: Icon(Icons.person_outline),
                           helperText:
                               'Tanpa akun server — data hanya di perangkat ini.',

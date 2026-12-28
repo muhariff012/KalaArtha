@@ -5,11 +5,14 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
 import 'package:kalaartha/design_tokens.dart';
 import 'package:kalaartha/format.dart';
+import 'package:kalaartha/l10n/app_strings.dart';
 import 'package:kalaartha/models.dart';
 import 'package:kalaartha/services/reminder_service.dart';
+import 'package:kalaartha/services/sync_service.dart';
 import 'package:kalaartha/state.dart';
 import 'package:kalaartha/widgets/common.dart';
 import 'package:kalaartha/widgets/logo.dart';
+import 'package:kalaartha/widgets/realtime_status_indicator.dart';
 
 /// Halaman Notifikasi: pengingat jadwal/tugas/keuangan, tandai dibaca,
 /// dan periksa jatuh tempo secara manual.
@@ -56,7 +59,7 @@ class NotificationsPage extends StatelessWidget {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: HoverCard(
               padding: const EdgeInsets.symmetric(
                 horizontal: 20,
@@ -90,58 +93,67 @@ class NotificationsPage extends StatelessWidget {
 
   Widget _notificationTile(BuildContext context, AppNotification item) {
     final ThemeData theme = Theme.of(context);
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 6),
-      leading: Stack(
-        children: <Widget>[
-          CircleAvatar(
-            backgroundColor: theme.colorScheme.primary.withOpacity(
-              item.read ? 0.07 : 0.16,
+    return Material(
+      color: Colors.transparent,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(vertical: 6),
+        leading: Stack(
+          children: <Widget>[
+            CircleAvatar(
+              backgroundColor: theme.colorScheme.primary.withOpacity(
+                item.read ? 0.07 : 0.16,
+              ),
+              child: Icon(
+                item.icon,
+                color: item.read
+                    ? theme.colorScheme.onSurfaceVariant
+                    : theme.colorScheme.primary,
+              ),
             ),
-            child: Icon(
-              item.icon,
-              color: item.read
-                  ? theme.colorScheme.onSurfaceVariant
-                  : theme.colorScheme.primary,
-            ),
-          ),
-          if (!item.read)
-            Positioned(
-              right: 0,
-              top: 0,
-              child: Container(
-                width: 11,
-                height: 11,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.error,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: theme.colorScheme.surface,
-                    width: 2,
+            if (!item.read)
+              Positioned(
+                right: 0,
+                top: 0,
+                child: Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.error,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: theme.colorScheme.surface,
+                      width: 2,
+                    ),
                   ),
                 ),
               ),
-            ),
-        ],
-      ),
-      title: Text(
-        item.title,
-        style: TextStyle(
-          fontWeight: item.read ? FontWeight.w500 : FontWeight.w800,
+          ],
         ),
+        title: Text(
+          item.title,
+          style: TextStyle(
+            fontWeight: item.read ? FontWeight.w500 : FontWeight.w800,
+          ),
+        ),
+        subtitle: Text(
+          '${item.body}\n${formatTanggalSingkat(item.date)} • '
+          '${labelRelatif(item.date)}',
+        ),
+        isThreeLine: true,
+        trailing: item.read
+            ? const Icon(Icons.done, size: 18)
+            : MediaQuery.sizeOf(context).width < 600
+                ? Icon(
+                    Icons.circle,
+                    size: 11,
+                    color: theme.colorScheme.error,
+                  )
+                : TextButton(
+                    onPressed: () => store.markNotificationRead(item.id),
+                    child: const Text('Tandai dibaca'),
+                  ),
+        onTap: () => store.markNotificationRead(item.id),
       ),
-      subtitle: Text(
-        '${item.body}\n${formatTanggalSingkat(item.date)} • '
-        '${labelRelatif(item.date)}',
-      ),
-      isThreeLine: true,
-      trailing: item.read
-          ? const Icon(Icons.done, size: 18)
-          : TextButton(
-              onPressed: () => store.markNotificationRead(item.id),
-              child: const Text('Tandai dibaca'),
-            ),
-      onTap: () => store.markNotificationRead(item.id),
     );
   }
 }
@@ -162,13 +174,16 @@ class SettingsPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const PageHeader(
-          title: 'Pengaturan',
-          subtitle: 'Tema, status koneksi, notifikasi, dan data aplikasi',
+        PageHeader(
+          title: store.strings.settings,
+          subtitle: store.strings.t(
+            'Tema, bahasa, status koneksi, notifikasi, dan data aplikasi',
+            'Theme, language, connection status, notifications, and app data',
+          ),
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -176,34 +191,68 @@ class SettingsPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      const SectionTitle(
-                        title: 'Tampilan',
+                      SectionTitle(
+                        title: store.strings
+                            .t('Tampilan & Bahasa', 'Appearance & Language'),
                         icon: Icons.palette,
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        'Mode tema',
+                        store.strings.languageLabel,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SegmentedButton<AppLanguage>(
+                        segments: const <ButtonSegment<AppLanguage>>[
+                          ButtonSegment<AppLanguage>(
+                            value: AppLanguage.indonesian,
+                            icon: Icon(Icons.language),
+                            label: Text('Bahasa Indonesia'),
+                          ),
+                          ButtonSegment<AppLanguage>(
+                            value: AppLanguage.english,
+                            icon: Icon(Icons.translate),
+                            label: Text('English'),
+                          ),
+                        ],
+                        selected: <AppLanguage>{store.language},
+                        onSelectionChanged: (Set<AppLanguage> selection) {
+                          store.setLanguage(selection.first);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        store.strings.languageHelp,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      Text(
+                        store.strings.t('Mode tema', 'Theme mode'),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 10),
                       SegmentedButton<ThemeMode>(
-                        segments: const <ButtonSegment<ThemeMode>>[
+                        segments: <ButtonSegment<ThemeMode>>[
                           ButtonSegment<ThemeMode>(
                             value: ThemeMode.light,
                             icon: Icon(Icons.light_mode),
-                            label: Text('Terang'),
+                            label: Text(store.strings.t('Terang', 'Light')),
                           ),
                           ButtonSegment<ThemeMode>(
                             value: ThemeMode.dark,
                             icon: Icon(Icons.dark_mode),
-                            label: Text('Gelap'),
+                            label: Text(store.strings.t('Gelap', 'Dark')),
                           ),
                           ButtonSegment<ThemeMode>(
                             value: ThemeMode.system,
                             icon: Icon(Icons.brightness_auto),
-                            label: Text('Sistem'),
+                            label: Text(store.strings.t('Sistem', 'System')),
                           ),
                         ],
                         selected: <ThemeMode>{store.themeMode},
@@ -213,7 +262,7 @@ class SettingsPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 22),
                       Text(
-                        'Warna aksen',
+                        store.strings.t('Warna aksen', 'Accent color'),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -228,7 +277,9 @@ class SettingsPage extends StatelessWidget {
                               i++)
                             _AccentSwatch(
                               color: AppStore.accentChoices[i],
-                              label: _accentNames[i],
+                              label: store.isEnglish
+                                  ? _accentNamesEnglish[i]
+                                  : _accentNames[i],
                               selected:
                                   AppStore.accentChoices[i] == store.accent,
                               onTap: () => store.setAccent(
@@ -239,8 +290,12 @@ class SettingsPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Perubahan tema dan aksen langsung diterapkan ke '
-                        'seluruh aplikasi, termasuk grafik dan diagram.',
+                        store.strings.t(
+                          'Perubahan tema, bahasa, dan aksen langsung '
+                              'diterapkan ke seluruh aplikasi.',
+                          'Theme, language, and accent changes apply '
+                              'immediately across the app.',
+                        ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -253,8 +308,11 @@ class SettingsPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      const SectionTitle(
-                        title: 'Status Koneksi & Mode',
+                      SectionTitle(
+                        title: store.strings.t(
+                          'Status Koneksi & Mode',
+                          'Connection Status & Mode',
+                        ),
                         icon: Icons.wifi,
                       ),
                       const SizedBox(height: 14),
@@ -281,12 +339,20 @@ class SettingsPage extends StatelessWidget {
                                 ),
                                 Text(
                                   store.lastOnlineCheck == null
-                                      ? 'Status diperiksa otomatis tiap '
-                                          '30 detik.'
-                                      : 'Terakhir diperiksa '
-                                          '${formatWaktuLokal(store.lastOnlineCheck!)}'
-                                          ' (jam perangkat Anda)'
-                                          ' • otomatis tiap 30 detik.',
+                                      ? store.strings.t(
+                                          'Status diperiksa otomatis tiap 30 detik.',
+                                          'Status is checked automatically every 30 seconds.',
+                                        )
+                                      : store.strings.t(
+                                          'Terakhir diperiksa '
+                                              '${formatWaktuLokal(store.lastOnlineCheck!)}'
+                                              ' (jam perangkat Anda)'
+                                              ' • otomatis tiap 30 detik.',
+                                          'Last checked '
+                                              '${formatWaktuLokal(store.lastOnlineCheck!)}'
+                                              ' (device time)'
+                                              ' • automatically every 30 seconds.',
+                                        ),
                                   style: theme.textTheme.bodySmall,
                                 ),
                               ],
@@ -305,7 +371,8 @@ class SettingsPage extends StatelessWidget {
                                     ),
                                   )
                                 : const Icon(Icons.refresh),
-                            label: const Text('Periksa Lagi'),
+                            label: Text(
+                                store.strings.t('Periksa Lagi', 'Check Again')),
                           ),
                         ],
                       ),
@@ -313,24 +380,35 @@ class SettingsPage extends StatelessWidget {
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
+                          RealtimeStatusIndicator(store: store),
                           Chip(
                             avatar: const Icon(Icons.computer, size: 18),
                             label: Text(
-                              store.realtimeEnabled
-                                  ? 'Mode Real-Time'
-                                  : 'Mode Lokal',
+                              store.syncMode == 'realtime'
+                                  ? store.strings
+                                      .t('Mode Real-Time', 'Real-Time Mode')
+                                  : store.strings.t('Mode Lokal', 'Local Mode'),
                             ),
                           ),
                           Chip(
                             avatar: const Icon(Icons.person_outline, size: 18),
                             label: Text(
                               store.currentUserName.isEmpty
-                                  ? 'Belum masuk'
+                                  ? store.strings
+                                      .t('Belum masuk', 'Not signed in')
                                   : store.currentUserName,
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        store.realtimeConnectionDetail,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -342,18 +420,24 @@ class SettingsPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      const SectionTitle(
-                        title: 'Notifikasi',
+                      SectionTitle(
+                        title: store.strings.notifications,
                         icon: Icons.notifications,
                       ),
                       const SizedBox(height: 8),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Aktifkan notifikasi aplikasi'),
-                        subtitle: const Text(
-                          'Notifikasi dibuat saat jadwal/tugas/transaksi '
-                          'ditambahkan dan saat pemeriksaan jatuh tempo '
-                          'dijalankan.',
+                        title: Text(store.strings.t(
+                            'Aktifkan notifikasi aplikasi',
+                            'Enable app notifications')),
+                        subtitle: Text(
+                          store.strings.t(
+                            'Notifikasi dibuat saat jadwal/tugas/transaksi '
+                                'ditambahkan dan saat pemeriksaan jatuh tempo '
+                                'dijalankan.',
+                            'Notifications are created when schedules, tasks, '
+                                'or transactions are added and when due checks run.',
+                          ),
                         ),
                         value: store.notificationsEnabled,
                         onChanged: store.setNotificationsEnabled,
@@ -374,14 +458,21 @@ class SettingsPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Saat ini ada ${store.activeTeams.length} tim, '
-                        '${store.activeSchedules.length} jadwal, '
-                        '${store.activeTasks.length} tugas, dan '
-                        '${store.activeTransactions.length} transaksi. Data '
-                        'grup, kode invite, anggota, dan jabatan '
-                        'tersimpan lokal di perangkat bersama profil '
-                        'dan tema. Jadwal, tugas, dan keuangan contoh '
-                        'tetap berada di sesi aplikasi.',
+                        store.strings.t(
+                          'Saat ini ada ${store.activeTeams.length} tim, '
+                              '${store.activeSchedules.length} jadwal, '
+                              '${store.activeTasks.length} tugas, dan '
+                              '${store.activeTransactions.length} transaksi. Data '
+                              'grup, kode invite, anggota, dan jabatan '
+                              'tersimpan lokal di perangkat bersama profil, '
+                              'bahasa, dan tema.',
+                          'There are currently ${store.activeTeams.length} teams, '
+                              '${store.activeSchedules.length} schedules, '
+                              '${store.activeTasks.length} tasks, and '
+                              '${store.activeTransactions.length} transactions. '
+                              'Group, invite code, member, and role data is '
+                              'stored locally with your profile, language, and theme.',
+                        ),
                         style: theme.textTheme.bodyMedium,
                       ),
                       const SizedBox(height: 16),
@@ -393,25 +484,31 @@ class SettingsPage extends StatelessWidget {
                             onPressed: () {
                               store.resetSampleData();
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                SnackBar(
                                   content: Text(
-                                    'Data contoh direset ke data contoh awal.',
+                                    store.strings.t(
+                                      'Data contoh direset ke data contoh awal.',
+                                      'Sample data has been reset.',
+                                    ),
                                   ),
                                 ),
                               );
                             },
                             icon: const Icon(Icons.restart_alt),
-                            label: const Text('Reset Data Contoh'),
+                            label: Text(store.strings
+                                .t('Reset Data Contoh', 'Reset Sample Data')),
                           ),
                           OutlinedButton.icon(
                             onPressed: store.requestOnboarding,
                             icon: const Icon(Icons.slideshow_outlined),
-                            label: const Text('Lihat Onboarding Lagi'),
+                            label: Text(store.strings.t('Lihat Onboarding Lagi',
+                                'View Onboarding Again')),
                           ),
                           OutlinedButton.icon(
                             onPressed: () => _confirmClear(context),
                             icon: const Icon(Icons.delete_sweep),
-                            label: const Text('Kosongkan Semua Data'),
+                            label: Text(store.strings
+                                .t('Kosongkan Semua Data', 'Clear All Data')),
                           ),
                         ],
                       ),
@@ -433,15 +530,21 @@ class SettingsPage extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              'Bantuan & Glosarium',
+                              store.strings
+                                  .t('Bantuan & Glosarium', 'Help & Glossary'),
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                             Text(
-                              'FAQ dan penjelasan istilah: panitia, '
-                              'bendahara, koordinator, CPM, PERT, Kanban, '
-                              'kode invite, WIP, Mode Lokal, dan deploy server sendiri.',
+                              store.strings.t(
+                                'FAQ dan penjelasan istilah: panitia, '
+                                    'bendahara, koordinator, CPM, PERT, Kanban, '
+                                    'kode invite, WIP, Mode Lokal, dan server real-time.',
+                                'FAQ and glossary: committee, treasurer, '
+                                    'coordinator, CPM, PERT, Kanban, invite code, '
+                                    'WIP, Local Mode, and the real-time server.',
+                              ),
                               style: theme.textTheme.bodySmall,
                             ),
                           ],
@@ -451,7 +554,8 @@ class SettingsPage extends StatelessWidget {
                       FilledButton.icon(
                         onPressed: onOpenHelp,
                         icon: const Icon(Icons.menu_book_outlined),
-                        label: const Text('Buka Bantuan'),
+                        label:
+                            Text(store.strings.t('Buka Bantuan', 'Open Help')),
                       ),
                     ],
                   ),
@@ -467,15 +571,21 @@ class SettingsPage extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              'Tentang KalaArtha — versi 1.1.0',
+                              store.strings.t('Tentang KalaArtha — versi 1.1.0',
+                                  'About KalaArtha — version 1.1.0'),
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                             Text(
-                              'Jadwal, Keuangan & Manajemen Proyek Tim '
-                              'dalam Satu Aplikasi Desktop. Dibangun dengan '
-                              'Dart & Flutter. Data lokal, server MCP dijalankan sendiri.',
+                              store.strings.t(
+                                'Jadwal, Keuangan & Manajemen Proyek Tim '
+                                    'dalam Satu Aplikasi. Dibangun dengan '
+                                    'Dart & Flutter. Data lokal, server dijalankan sendiri.',
+                                'Schedules, Finance & Team Project Management '
+                                    'in One App. Built with Dart & Flutter. '
+                                    'Local data, self-hosted server.',
+                              ),
                               style: theme.textTheme.bodySmall,
                             ),
                           ],
@@ -528,6 +638,15 @@ const List<String> _accentNames = <String>[
   'Pink gelap',
   'Oranye gelap',
   'Hijau gelap',
+];
+
+const List<String> _accentNamesEnglish = <String>[
+  'Trust blue',
+  'Teal',
+  'Purple',
+  'Dark pink',
+  'Dark orange',
+  'Dark green',
 ];
 
 class _AccentSwatch extends StatefulWidget {
@@ -818,6 +937,41 @@ class _ReminderSettingsCardState extends State<_ReminderSettingsCard> {
   }
 }
 
+class _RealtimeGuideStep extends StatelessWidget {
+  const _RealtimeGuideStep({required this.number, required this.text});
+
+  final String number;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          CircleAvatar(
+            radius: 13,
+            backgroundColor: theme.colorScheme.primaryContainer,
+            child: Text(
+              number,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onPrimaryContainer,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text, style: theme.textTheme.bodyMedium),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Pengaturan integrasi: Real-Time/Database API dan MCP/AI.
 ///
 /// Token hanya tersimpan lokal di perangkat, ditampilkan tersamar,
@@ -896,6 +1050,11 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
       });
       return;
     }
+    final String? urlError = validateServerUrl(address);
+    if (urlError != null) {
+      setState(() => store.mcpStatus = urlError);
+      return;
+    }
     setState(() => _mcpBusy = true);
     try {
       final http.Response response = await http
@@ -946,24 +1105,115 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
                 title: 'Integrasi Real-Time / Database API',
                 icon: Icons.sync_outlined,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  RealtimeStatusIndicator(store: store),
+                  Text(
+                    store.realtimeConnectionDetail,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
               Text(
-                'Mode Lokal: semua data di perangkat ini. Mode '
-                'Real-Time: data acara tersinkron antar-perangkat '
-                'lewat server pendamping yang Anda deploy sendiri '
-                '(lihat docs/integrasi-realtime-mcp.md). Cukup salin '
-                'URL + token server ke sini, tes koneksi, lalu '
-                'sinkronkan. Perubahan saat offline masuk antrean '
-                'dan tersinkron saat online lagi.',
-                style: theme.textTheme.bodyMedium,
+                store.strings.t('Cara menyambungkan server real-time',
+                    'How to connect the real-time server'),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              _RealtimeGuideStep(
+                number: '1',
+                text: store.strings.t(
+                  'Siapkan satu komputer/server yang menyala saat '
+                      'panitia bekerja. Jalankan server pendamping '
+                      'KalaArtha (sync-serve) dan buat token sinkronisasi. '
+                      'Panduan perintahnya ada di '
+                      'docs/PANDUAN-SERVER-REALTIME.md.',
+                  'Prepare a computer/server that stays on while the '
+                      'committee works. Run the KalaArtha companion '
+                      'server (sync-serve) and create a sync token. '
+                      'Commands are in docs/PANDUAN-SERVER-REALTIME.md.',
+                ),
+              ),
+              _RealtimeGuideStep(
+                number: '2',
+                text: store.strings.t(
+                  'Salin URL server dan tokennya. Token itu seperti '
+                      'kunci rumah: hanya untuk panitia, jangan kirim ke '
+                      'grup publik atau GitHub.',
+                  'Copy the server URL and token. The token is like a '
+                      'house key: committee only, never send it to a '
+                      'public group or GitHub.',
+                ),
+              ),
+              _RealtimeGuideStep(
+                number: '3',
+                text: store.strings.t(
+                  'Di bawah ini pilih Real-Time, tempel URL + token, '
+                      'lalu tekan Tes Koneksi. Berhasil bila indikator '
+                      'menjadi hijau bertuliskan Server terhubung.',
+                  'Below, choose Real-Time, paste the URL + token, '
+                      'then tap Test Connection. Success means the '
+                      'indicator turns green and says Server connected.',
+                ),
+              ),
+              _RealtimeGuideStep(
+                number: '4',
+                text: store.strings.t(
+                  'Tekan Sinkronkan Sekarang. Untuk HP lain, '
+                      'restore Backup Acara dari perangkat pertama dulu '
+                      'agar identitas acaranya sama, lalu isi URL + token '
+                      'yang sama dan sinkronkan.',
+                  'Tap Sync Now. On another phone, first restore the '
+                      'Event Backup from the first device so the event '
+                      'identity matches, then enter the same URL + token '
+                      'and sync.',
+                ),
+              ),
+              _RealtimeGuideStep(
+                number: '5',
+                text: store.strings.t(
+                  'Sesudah itu perubahan tersinkron saat aplikasi '
+                      'aktif. Bila indikator Menunggu sinkron atau Server '
+                      'tidak terhubung, data tetap aman di HP dan masuk '
+                      'antrean; periksa jaringan/server lalu sinkronkan '
+                      'lagi.',
+                  'After that, changes sync while the app is active. '
+                      'If the indicator says Waiting to sync or Server '
+                      'disconnected, data stays safe on the phone in a '
+                      'queue; check the network/server and sync again.',
+                ),
+              ),
+              Text(
+                store.strings.t(
+                  'Catatan: Online di aplikasi hanya berarti HP punya '
+                      'internet. Indikator server terpisah menunjukkan server '
+                      'KalaArtha Anda benar-benar menjawab. Server internet '
+                      'wajib HTTPS; HTTP hanya untuk Wi-Fi/jaringan lokal.',
+                  'Note: Online only means the phone has internet. The '
+                      'separate server indicator shows whether your '
+                      'KalaArtha server actually responds. Internet '
+                      'servers require HTTPS; HTTP is only for local Wi-Fi.',
+                ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 14),
               SegmentedButton<String>(
-                segments: const <ButtonSegment<String>>[
+                segments: <ButtonSegment<String>>[
                   ButtonSegment<String>(
                     value: 'lokal',
                     icon: Icon(Icons.computer_outlined),
-                    label: Text('Lokal'),
+                    label: Text(store.strings.t('Lokal', 'Local')),
                   ),
                   ButtonSegment<String>(
                     value: 'realtime',
@@ -981,8 +1231,11 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
               TextField(
                 controller: _syncUrl,
                 keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'URL API database/server',
+                decoration: InputDecoration(
+                  labelText: store.strings.t(
+                    'URL API database/server',
+                    'Database/server API URL',
+                  ),
                   hintText: 'https://server-anda.example:8787',
                 ),
               ),
@@ -991,15 +1244,22 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
                 controller: _syncToken,
                 obscureText: true,
                 decoration: InputDecoration(
-                  labelText: 'API key / token server',
-                  hintText: 'Token tersimpan: ${store.maskedSyncToken}. '
-                      'Isi hanya untuk mengganti.',
+                  labelText: store.strings
+                      .t('API key / token server', 'Server API key / token'),
+                  hintText: store.strings.t(
+                    'Token tersimpan: ${store.maskedSyncToken}. '
+                        'Isi hanya untuk mengganti.',
+                    'Saved token: ${store.maskedSyncToken}. '
+                        'Fill only to replace it.',
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
               Text(
+                'Indikator: ${store.realtimeConnectionLabel}\n'
                 'Status: ${store.syncStatus}'
-                '${store.syncLastAt == null ? '' : ' • terakhir sinkron ${formatTanggalSingkat(store.syncLastAt!)}'}'
+                '${store.syncLastCheckedAt == null ? '' : ' • terakhir dites ${formatTanggalSingkat(store.syncLastCheckedAt!)} ${formatJamMenit(store.syncLastCheckedAt!)}'}'
+                '${store.syncLastAt == null ? '' : ' • terakhir sinkron ${formatTanggalSingkat(store.syncLastAt!)} ${formatJamMenit(store.syncLastAt!)}'}'
                 '${store.syncPending ? ' • ada antrean offline' : ''}',
                 style: theme.textTheme.bodySmall,
               ),
@@ -1016,7 +1276,8 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
                             await store.testSyncConnection();
                           },
                     icon: const Icon(Icons.network_check_outlined),
-                    label: const Text('Tes Koneksi'),
+                    label:
+                        Text(store.strings.t('Tes Koneksi', 'Test Connection')),
                   ),
                   FilledButton.icon(
                     onPressed: store.syncBusy
@@ -1026,7 +1287,8 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
                             await store.syncNow();
                           },
                     icon: const Icon(Icons.sync),
-                    label: const Text('Sinkronkan Sekarang'),
+                    label: Text(
+                        store.strings.t('Sinkronkan Sekarang', 'Sync Now')),
                   ),
                 ],
               ),
@@ -1044,25 +1306,38 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
               ),
               const SizedBox(height: 8),
               Text(
-                'AI membantu jadwal, tugas, dan struktur/pembagian '
-                'tim sebagai Usulan AI yang menunggu persetujuan '
-                'Ketua/Koordinator. AI tidak pernah memutuskan '
-                'sendiri.',
+                store.strings.t(
+                  'AI membantu jadwal, tugas, dan struktur/pembagian '
+                      'tim sebagai Usulan AI yang menunggu persetujuan '
+                      'Ketua/Koordinator. AI tidak pernah memutuskan '
+                      'sendiri.',
+                  'AI helps with schedules, tasks, and team structure '
+                      'as AI Proposals awaiting Chair/Coordinator '
+                      'approval. AI never decides on its own.',
+                ),
                 style: theme.textTheme.bodyMedium,
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Aktifkan AI/MCP'),
+                title:
+                    Text(store.strings.t('Aktifkan AI/MCP', 'Enable AI/MCP')),
                 value: store.mcpEnabled,
                 onChanged: (bool value) =>
                     store.updateIntegrationSettings(mcpEnabled: value),
               ),
               TextField(
                 controller: _mcpAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Alamat server MCP (URL) atau perintah',
-                  hintText: 'https://server-anda.example/mcp atau perintah '
-                      'kalaartha-mcp serve',
+                decoration: InputDecoration(
+                  labelText: store.strings.t(
+                    'Alamat server MCP (URL) atau perintah',
+                    'MCP server address (URL) or command',
+                  ),
+                  hintText: store.strings.t(
+                    'https://server-anda.example/mcp atau perintah '
+                        'kalaartha-mcp serve',
+                    'https://your-server.example/mcp or command '
+                        'kalaartha-mcp serve',
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1071,8 +1346,12 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
                 obscureText: true,
                 decoration: InputDecoration(
                   labelText: 'Token MCP',
-                  hintText: 'Token tersimpan: ${store.maskedMcpToken}. '
-                      'Isi hanya untuk mengganti.',
+                  hintText: store.strings.t(
+                    'Token tersimpan: ${store.maskedMcpToken}. '
+                        'Isi hanya untuk mengganti.',
+                    'Saved token: ${store.maskedMcpToken}. '
+                        'Fill only to replace it.',
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -1084,16 +1363,20 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
               OutlinedButton.icon(
                 onPressed: _mcpBusy ? null : _testMcp,
                 icon: const Icon(Icons.network_check_outlined),
-                label: const Text('Tes Koneksi MCP'),
+                label: Text(
+                    store.strings.t('Tes Koneksi MCP', 'Test MCP Connection')),
               ),
               const SizedBox(height: 16),
               Text(
-                'Izin AI per domain (diatur Ketua/Koordinator):',
+                store.strings.t(
+                    'Izin AI per domain (diatur Ketua/Koordinator):',
+                    'AI permissions by domain (set by Chair/Coordinator):'),
                 style: theme.textTheme.titleSmall,
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Jadwal / rundown'),
+                title: Text(
+                    store.strings.t('Jadwal / rundown', 'Schedule / rundown')),
                 value: store.aiAllowSchedule,
                 onChanged: store.mcpEnabled
                     ? (bool value) => store.updateIntegrationSettings(
@@ -1103,7 +1386,8 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Tugas / pembagian kerja'),
+                title: Text(store.strings
+                    .t('Tugas / pembagian kerja', 'Tasks / work assignment')),
                 value: store.aiAllowTask,
                 onChanged: store.mcpEnabled
                     ? (bool value) =>
@@ -1112,7 +1396,8 @@ class _IntegrationSettingsCardState extends State<_IntegrationSettingsCard> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Struktur / pembagian tim'),
+                title: Text(store.strings.t(
+                    'Struktur / pembagian tim', 'Structure / team assignment')),
                 value: store.aiAllowStructure,
                 onChanged: store.mcpEnabled
                     ? (bool value) => store.updateIntegrationSettings(

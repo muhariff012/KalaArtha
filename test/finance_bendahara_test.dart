@@ -24,7 +24,9 @@ void _setupPassword(AppStore store) {
 
 void main() {
   group('password keuangan dari Ketua untuk Bendahara', () {
-    test('setup oleh Ketua wajib konfirmasi sama dan hash tidak memuat plaintext', () {
+    test(
+        'setup oleh Ketua wajib konfirmasi sama dan hash tidak memuat plaintext',
+        () {
       final AppStore store = AppStore();
       store.setActingPosition(_byRole(store, CommitteeRole.ketua).id);
 
@@ -128,6 +130,7 @@ void main() {
       );
       expect(
         store.resetFinancePassword(
+          oldPassword: 'KalaArtha2026',
           newPassword: 'BaruKala2027',
           newConfirmation: 'BaruKala2027',
           chairConfirmed: false,
@@ -136,6 +139,16 @@ void main() {
       );
       expect(
         store.resetFinancePassword(
+          oldPassword: 'Salah2026',
+          newPassword: 'BaruKala2027',
+          newConfirmation: 'BaruKala2027',
+          chairConfirmed: true,
+        ),
+        contains('Password lama salah'),
+      );
+      expect(
+        store.resetFinancePassword(
+          oldPassword: 'KalaArtha2026',
           newPassword: 'BaruKala2027',
           newConfirmation: 'BaruKala2027',
           chairConfirmed: true,
@@ -232,7 +245,8 @@ void main() {
 
     await tester.tap(find.text('Buat Password Keuangan (Ketua)'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Ketua membuat password keuangan'), findsOneWidget);
+    expect(
+        find.textContaining('Ketua membuat password keuangan'), findsOneWidget);
     final Finder fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'KalaArtha2026');
     await tester.enterText(fields.at(1), 'KalaArtha2026');

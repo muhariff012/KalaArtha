@@ -62,8 +62,7 @@ void main() {
     expect(perlengkapan.status, AiProposalStatus.ditolak);
   });
 
-  test('pohon otomatis dari akun, alert ketua divisi, dan pindah divisi',
-      () {
+  test('pohon otomatis dari akun, alert ketua divisi, dan pindah divisi', () {
     final AppStore store = AppStore();
     store.loginLocal(name: 'Alya', role: CommitteeRole.ketua);
     final Committee committee = store.activeCommittee!;
@@ -168,7 +167,8 @@ void main() {
       // Hover node divisi memuat nama ketua divisi dari profil.
       final Finder nodeTooltips = find.byWidgetPredicate(
         (Widget w) =>
-            w is Tooltip && (w.richMessage?.toPlainText() ?? '').contains('Ketua Divisi: Eka'),
+            w is Tooltip &&
+            (w.richMessage?.toPlainText() ?? '').contains('Ketua Divisi: Eka'),
       );
       expect(nodeTooltips, findsWidgets);
       final TestGesture gesture = await tester.createGesture(

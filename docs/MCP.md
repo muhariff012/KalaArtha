@@ -162,8 +162,9 @@ selalu dapat ditelusuri.
   (`data.json`, `finance-session.json`, `audit.jsonl`). Tidak ada
   database server pihak ketiga.
 - Grup di server MCP dan grup di aplikasi Flutter adalah data terpisah;
-  sinkronisasi multi-perangkat real-time belum tersedia. Berbagi
-  antar-perangkat lewat ekspor Excel/gambar/backup. Lihat
+  usulan MCP yang disetujui belum otomatis muncul di aplikasi Flutter.
+  Sinkronisasi antar-perangkat aplikasi tersedia terpisah lewat mode
+  `sync-serve`. Lihat
   [DEPLOY-SERVER-SENDIRI.md](DEPLOY-SERVER-SENDIRI.md).
 - Jalankan server ini hanya di perangkat yang Anda percayai, dan jangan
   membagikan folder datanya — folder itu memuat data grup dan hash

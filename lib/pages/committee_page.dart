@@ -70,7 +70,7 @@ class CommitteePage extends StatelessWidget {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+            padding: pagePadding(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -854,25 +854,44 @@ class CommitteePage extends StatelessWidget {
                   '${member.jabatanLabel} • ${online ? 'Online' : 'Offline'}',
                   style: theme.textTheme.bodySmall,
                 ),
+                if (MediaQuery.sizeOf(context).width < 600) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      TagChip(
+                        label: member.role.label,
+                        color: theme.colorScheme.primary,
+                      ),
+                      if (member.mayEditFinance)
+                        const TagChip(
+                          label: 'Akses keuangan',
+                          color: AppColors.success,
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              TagChip(
-                label: member.role.label,
-                color: theme.colorScheme.primary,
-              ),
-              if (member.mayEditFinance)
-                const TagChip(
-                  label: 'Akses keuangan',
-                  color: AppColors.success,
+          if (MediaQuery.sizeOf(context).width >= 600)
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                TagChip(
+                  label: member.role.label,
+                  color: theme.colorScheme.primary,
                 ),
-            ],
-          ),
+                if (member.mayEditFinance)
+                  const TagChip(
+                    label: 'Akses keuangan',
+                    color: AppColors.success,
+                  ),
+              ],
+            ),
           if (isChair)
             IconButton(
               tooltip: 'Ubah jabatan ${member.profileName}',
@@ -1270,7 +1289,7 @@ class CommitteePage extends StatelessWidget {
           ),
           if (store.localMode)
             SizedBox(
-              width: 300,
+              width: MediaQuery.sizeOf(context).width < 600 ? 168 : 300,
               child: DropdownButtonFormField<String>(
                 isExpanded: true,
                 key: ValueKey<String?>(acting?.id),
@@ -2265,7 +2284,11 @@ class _PositionTreeNodeState extends State<_PositionTreeNode> {
         widget.tasks.where((TaskItem t) => t.status == TaskStatus.done).length;
     final bool highlighted = _hovered || _focused;
     return Padding(
-      padding: EdgeInsets.only(left: widget.depth * 34.0, bottom: 8),
+      padding: EdgeInsets.only(
+        left: widget.depth *
+            (MediaQuery.sizeOf(context).width < 600 ? 14.0 : 34.0),
+        bottom: 8,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
@@ -2359,25 +2382,26 @@ class _PositionTreeNodeState extends State<_PositionTreeNode> {
                               ),
                             ),
                             if (widget.missingDivisionHead)
-                              const Tooltip(
+                              Tooltip(
                                 message: 'Belum ada ketua divisi',
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: <Widget>[
-                                    Icon(
+                                    const Icon(
                                       Icons.warning_amber,
                                       size: 18,
                                       color: Colors.redAccent,
                                     ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Belum ada ketua divisi',
-                                      style: TextStyle(
-                                        color: Colors.redAccent,
-                                        fontWeight: FontWeight.w700,
+                                    const SizedBox(width: 4),
+                                    if (MediaQuery.sizeOf(context).width >= 600)
+                                      Text(
+                                        'Belum ada ketua divisi',
+                                        style: TextStyle(
+                                          color: Colors.redAccent,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
-                                    ),
-                                    SizedBox(width: 8),
+                                    const SizedBox(width: 8),
                                   ],
                                 ),
                               ),
@@ -2395,13 +2419,14 @@ class _PositionTreeNodeState extends State<_PositionTreeNode> {
                                 child: Icon(Icons.event, size: 18),
                               ),
                             const SizedBox(width: 8),
-                            TagChip(
-                              label: widget.tasks.isEmpty
-                                  ? '0 tugas'
-                                  : '$done/${widget.tasks.length} '
-                                      'tugas selesai',
-                              color: theme.colorScheme.primary,
-                            ),
+                            if (MediaQuery.sizeOf(context).width >= 600)
+                              TagChip(
+                                label: widget.tasks.isEmpty
+                                    ? '0 tugas'
+                                    : '$done/${widget.tasks.length} '
+                                        'tugas selesai',
+                                color: theme.colorScheme.primary,
+                              ),
                             const SizedBox(width: 6),
                             // Isyarat permanen bahwa detail bisa
                             // dilihat (hover/klik), bukan hanya
