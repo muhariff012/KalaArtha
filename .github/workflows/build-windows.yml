@@ -1,3 +1,13 @@
+name: Build KalaArtha Windows (.exe)
+
+# Cara termudah mendapatkan .exe tanpa memasang Flutter/Visual Studio:
+# unggah proyek ini ke GitHub, buka tab "Actions", pilih workflow ini,
+# klik "Run workflow", lalu unduh artifact setelah proses selesai:
+# - "KalaArtha-Setup": satu file installer KalaArtha-Setup.exe
+#   (klik, install, selesai) — ini yang dibagikan ke pengguna.
+# - "KalaArtha-Windows": folder Release lengkap (kalaartha.exe + DLL +
+#   folder data\) dalam bentuk zip, untuk yang mau tanpa install.
+
 on:
   workflow_dispatch:
   push:
@@ -68,6 +78,14 @@ jobs:
           if (-not (Test-Path "windows/CMakeLists.txt")) {
             flutter create --platforms=windows --project-name kalaartha .
           }
+
+      # Ikon .exe memakai logo asli KalaArtha, bukan logo Flutter bawaan
+      # hasil `flutter create`.
+      - name: Pasang ikon KalaArtha untuk .exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force windows/runner/resources | Out-Null
+          Copy-Item installer/kalaartha.ico windows/runner/resources/app_icon.ico -Force
 
       - name: Unduh dependensi
         run: flutter pub get
