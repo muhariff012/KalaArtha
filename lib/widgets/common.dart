@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:kalaartha/design_tokens.dart';
 
 /// Padding isi halaman: ringkas di ponsel, lega di desktop.
+/// Navigasi bawah sudah di luar area gulir (Scaffold), jadi padding
+/// bawah ponsel tidak perlu besar — cukup ruang napas terakhir.
 EdgeInsets pagePadding(BuildContext context) {
   final double width = MediaQuery.sizeOf(context).width;
-  if (width < 600) return const EdgeInsets.fromLTRB(16, 10, 16, 96);
+  if (width < 600) return const EdgeInsets.fromLTRB(16, 6, 16, 32);
   return const EdgeInsets.fromLTRB(28, 12, 28, 28);
 }
 
@@ -37,22 +39,22 @@ class PageHeader extends StatelessWidget {
           child: Text(
             title,
             style: phone
-                ? theme.textTheme.headlineSmall
+                ? theme.textTheme.headlineSmall?.copyWith(fontSize: 22)
                 : theme.textTheme.headlineMedium,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Text(
           subtitle,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          style:
+              (phone ? theme.textTheme.bodySmall : theme.textTheme.bodyMedium)
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
       ],
     );
     return Padding(
       padding: phone
-          ? const EdgeInsets.fromLTRB(16, 16, 16, 6)
+          ? const EdgeInsets.fromLTRB(16, 12, 16, 4)
           : const EdgeInsets.fromLTRB(32, 28, 32, 8),
       child: phone
           ? Column(
@@ -60,12 +62,8 @@ class PageHeader extends StatelessWidget {
               children: <Widget>[
                 heading,
                 if (visibleActions.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: visibleActions,
-                  ),
+                  const SizedBox(height: 10),
+                  _phoneActions(visibleActions),
                 ],
               ],
             )
@@ -83,6 +81,42 @@ class PageHeader extends StatelessWidget {
                 ),
               ],
             ),
+    );
+  }
+
+  /// Aksi header di ponsel dibuat rata lebar agar enak dijangkau
+  /// jempol dan tidak terlihat timpang: 1 aksi selebar layar,
+  /// 2 aksi berdampingan sama lebar, 3 aksi menjadi 2 + 1 selebar
+  /// layar (aksi utama terakhir), 4 aksi menjadi grid 2×2.
+  /// Pengecualian: aksi ikon kecil (mis. lonceng diskusi) tetap
+  /// ukuran alami, dan SegmentedButton selalu selebar layar.
+  Widget _phoneActions(List<Widget> actions) {
+    if (actions.any((Widget action) => action is IconButton)) {
+      return Wrap(spacing: 10, runSpacing: 10, children: actions);
+    }
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double full = constraints.maxWidth;
+        final double half = (full - 10) / 2;
+        final bool hasSegmented = actions.any(
+          (Widget action) => action is SegmentedButton,
+        );
+        double widthFor(int index) {
+          if (actions[index] is SegmentedButton || hasSegmented) return full;
+          if (actions.length == 1) return full;
+          if (actions.length == 3 && index == 2) return full;
+          return half;
+        }
+
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: <Widget>[
+            for (int i = 0; i < actions.length; i++)
+              SizedBox(width: widthFor(i), child: actions[i]),
+          ],
+        );
+      },
     );
   }
 }
@@ -122,7 +156,7 @@ class _HoverCardState extends State<HoverCard> {
       ),
       padding: MediaQuery.sizeOf(context).width < 600 &&
               widget.padding == const EdgeInsets.all(20)
-          ? const EdgeInsets.all(16)
+          ? const EdgeInsets.all(14)
           : widget.padding,
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
@@ -144,10 +178,7 @@ class _HoverCardState extends State<HoverCard> {
           ),
         ],
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: widget.child,
-      ),
+      child: Material(color: Colors.transparent, child: widget.child),
     );
     if (widget.onTap == null) {
       return MouseRegion(
@@ -207,6 +238,8 @@ class SectionTitle extends StatelessWidget {
         Expanded(
           child: Text(
             title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
             ),
@@ -215,21 +248,37 @@ class SectionTitle extends StatelessWidget {
       ],
     );
     if (trailing == null) return heading;
-    if (MediaQuery.sizeOf(context).width < 600) {
+    // Di ponsel, tombol aksi berlabel panjang turun selebar kartu di
+    // bawah judul (enak dijangkau, judul tidak terjepit); tautan teks
+    // dan label status tetap sebaris dengan judul.
+    if (MediaQuery.sizeOf(context).width < 600 &&
+        (trailing is FilledButton ||
+            trailing is OutlinedButton ||
+            trailing is ElevatedButton)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           heading,
-          const SizedBox(height: 8),
-          Align(alignment: Alignment.centerLeft, child: trailing!),
+          const SizedBox(height: 10),
+          // Label tombol sangat panjang/font besar menyusut halus
+          // mengikuti lebar kartu, bukan overflow.
+          FittedBox(fit: BoxFit.scaleDown, child: trailing!),
         ],
       );
     }
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
         Expanded(child: heading),
-        const SizedBox(width: 12),
-        trailing!,
+        const SizedBox(width: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 220),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: trailing!,
+          ),
+        ),
       ],
     );
   }
@@ -295,11 +344,7 @@ class TagChip extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({
-    super.key,
-    required this.icon,
-    required this.message,
-  });
+  const EmptyState({super.key, required this.icon, required this.message});
 
   final IconData icon;
   final String message;
@@ -308,7 +353,9 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 28),
+      padding: EdgeInsets.symmetric(
+        vertical: MediaQuery.sizeOf(context).width < 600 ? 16 : 28,
+      ),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -343,11 +390,7 @@ class EmptyState extends StatelessWidget {
 
 /// Progress bar beranimasi implisit.
 class AnimatedProgress extends StatelessWidget {
-  const AnimatedProgress({
-    super.key,
-    required this.value,
-    this.height = 10,
-  });
+  const AnimatedProgress({super.key, required this.value, this.height = 10});
 
   final double value;
   final double height;
@@ -395,9 +438,7 @@ class LockBanner extends StatelessWidget {
         children: <Widget>[
           Icon(Icons.lock_outline, color: theme.colorScheme.onSurfaceVariant),
           const SizedBox(width: 10),
-          Expanded(
-            child: Text(message, style: theme.textTheme.bodyMedium),
-          ),
+          Expanded(child: Text(message, style: theme.textTheme.bodyMedium)),
         ],
       ),
     );
@@ -407,11 +448,7 @@ class LockBanner extends StatelessWidget {
 /// Banner penjelasan konsep (mis. beda Panitia vs Tim & Metode),
 /// agar pengguna baru tidak perlu menebak-nebak istilah.
 class ConceptBanner extends StatelessWidget {
-  const ConceptBanner({
-    super.key,
-    required this.icon,
-    required this.message,
-  });
+  const ConceptBanner({super.key, required this.icon, required this.message});
 
   final IconData icon;
   final String message;
@@ -424,18 +461,14 @@ class ConceptBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.colorScheme.primary.withOpacity(0.07),
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(
-          color: theme.colorScheme.primary.withOpacity(0.25),
-        ),
+        border: Border.all(color: theme.colorScheme.primary.withOpacity(0.25)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Icon(icon, color: theme.colorScheme.primary),
           const SizedBox(width: 10),
-          Expanded(
-            child: Text(message, style: theme.textTheme.bodyMedium),
-          ),
+          Expanded(child: Text(message, style: theme.textTheme.bodyMedium)),
         ],
       ),
     );

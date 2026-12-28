@@ -5,6 +5,7 @@ import 'package:kalaartha/design_tokens.dart';
 import 'package:kalaartha/pages/ai_proposals_page.dart';
 import 'package:kalaartha/pages/committee_page.dart';
 import 'package:kalaartha/pages/dashboard_page.dart';
+import 'package:kalaartha/pages/discussion_page.dart';
 import 'package:kalaartha/pages/help_page.dart';
 import 'package:kalaartha/pages/login_page.dart';
 import 'package:kalaartha/pages/finance_page.dart';
@@ -63,26 +64,31 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
     final bool light = brightness == Brightness.light;
     // Skema semantik dari token desain: trust blue + teal + oranye aksi,
     // latar terang #F8FAFC / navy gelap #0F172A, teks kontras >= 4.5:1.
-    final ColorScheme scheme = ColorScheme.fromSeed(
-      seedColor: _store.accent,
-      brightness: brightness,
-    ).copyWith(
-      primary: _store.accent,
-      onPrimary:
-          ThemeData.estimateBrightnessForColor(_store.accent) == Brightness.dark
+    final ColorScheme scheme =
+        ColorScheme.fromSeed(
+          seedColor: _store.accent,
+          brightness: brightness,
+        ).copyWith(
+          primary: _store.accent,
+          onPrimary:
+              ThemeData.estimateBrightnessForColor(_store.accent) ==
+                  Brightness.dark
               ? Colors.white
               : const Color(0xFF0F172A),
-      secondary: AppColors.secondary,
-      tertiary: AppColors.accent,
-      error: light ? AppColors.destructive : AppColors.darkDestructive,
-      surface: light ? Colors.white : AppColors.darkCard,
-      onSurface: light ? AppColors.foreground : AppColors.darkForeground,
-      surfaceContainerHighest: light ? AppColors.muted : AppColors.darkMuted,
-      onSurfaceVariant:
-          light ? AppColors.mutedForeground : AppColors.darkMutedForeground,
-      outline: light ? AppColors.outline : AppColors.darkOutline,
-      outlineVariant: light ? AppColors.border : AppColors.darkBorder,
-    );
+          secondary: AppColors.secondary,
+          tertiary: AppColors.accent,
+          error: light ? AppColors.destructive : AppColors.darkDestructive,
+          surface: light ? Colors.white : AppColors.darkCard,
+          onSurface: light ? AppColors.foreground : AppColors.darkForeground,
+          surfaceContainerHighest: light
+              ? AppColors.muted
+              : AppColors.darkMuted,
+          onSurfaceVariant: light
+              ? AppColors.mutedForeground
+              : AppColors.darkMutedForeground,
+          outline: light ? AppColors.outline : AppColors.darkOutline,
+          outlineVariant: light ? AppColors.border : AppColors.darkBorder,
+        );
     final TextTheme textTheme = _textTheme(scheme);
     final RoundedRectangleBorder buttonShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -102,8 +108,9 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
         'sans-serif',
       ],
       textTheme: textTheme,
-      scaffoldBackgroundColor:
-          light ? AppColors.background : AppColors.darkBackground,
+      scaffoldBackgroundColor: light
+          ? AppColors.background
+          : AppColors.darkBackground,
       canvasColor: scheme.surface,
       dividerColor: scheme.outlineVariant,
       focusColor: scheme.primary.withOpacity(0.14),
@@ -157,7 +164,7 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           shape: buttonShape,
           textStyle: textTheme.labelLarge,
         ),
@@ -165,7 +172,7 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           shape: buttonShape,
           textStyle: textTheme.labelLarge,
         ),
@@ -173,7 +180,7 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           shape: buttonShape,
           side: BorderSide(color: scheme.outline),
           textStyle: textTheme.labelLarge,
@@ -182,7 +189,7 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           shape: buttonShape,
           textStyle: textTheme.labelLarge,
         ),
@@ -213,11 +220,43 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
       dialogTheme: DialogThemeData(
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
+        // Di ponsel dialog hampir selebar layar (jarak tepi 16px),
+        // bukan terjepit jarak bawaan 40px; isi dialog yang lebar
+        // tetap dibatasi lebar maksimumnya sendiri di desktop.
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.xl),
         ),
         titleTextStyle: textTheme.titleLarge,
         contentTextStyle: textTheme.bodyMedium,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: scheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: scheme.surface,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: scheme.primary.withOpacity(0.14),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final bool selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 12,
+            height: 1.15,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final bool selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            size: 24,
+            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+          );
+        }),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -307,25 +346,31 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
         color: fg,
       ),
       bodyLarge: TextStyle(
-          fontFamily: 'Plus Jakarta Sans',
-          fontSize: 16,
-          height: 1.5,
-          color: fg),
+        fontFamily: 'Plus Jakarta Sans',
+        fontSize: 16,
+        height: 1.5,
+        color: fg,
+      ),
       bodyMedium: TextStyle(
-          fontFamily: 'Plus Jakarta Sans',
-          fontSize: 14,
-          height: 1.5,
-          color: fg),
+        fontFamily: 'Plus Jakarta Sans',
+        fontSize: 14,
+        height: 1.5,
+        color: fg,
+      ),
       bodySmall: TextStyle(
-          fontFamily: 'Plus Jakarta Sans',
-          fontSize: 12.5,
-          height: 1.45,
-          color: muted),
+        fontFamily: 'Plus Jakarta Sans',
+        fontSize: 12.5,
+        height: 1.45,
+        color: muted,
+      ),
       labelLarge: TextStyle(
         fontFamily: 'Plus Jakarta Sans',
         fontSize: 14,
         height: 1.3,
         fontWeight: FontWeight.w700,
+        // Label tombol panjang memotong halus di layar sempit/font
+        // besar, bukan overflow.
+        overflow: TextOverflow.ellipsis,
         color: fg,
       ),
       labelMedium: TextStyle(
@@ -333,6 +378,7 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
         fontSize: 12.5,
         height: 1.3,
         fontWeight: FontWeight.w600,
+        overflow: TextOverflow.ellipsis,
         color: fg,
       ),
       labelSmall: TextStyle(
@@ -356,6 +402,15 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
           theme: _theme(Brightness.light),
           darkTheme: _theme(Brightness.dark),
           themeMode: _store.themeMode,
+          // Font sistem yang sangat besar tetap dihormati sampai
+          // 1,3×; di atas itu tata letak ponsel mulai tumpah.
+          builder: (BuildContext context, Widget? child) {
+            return MediaQuery.withClampedTextScaling(
+              minScaleFactor: 0.9,
+              maxScaleFactor: 1.3,
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           locale: _store.language.locale,
           supportedLocales: const <Locale>[Locale('id'), Locale('en')],
           localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
@@ -366,13 +421,13 @@ class _KalaArthaAppState extends State<KalaArthaApp> {
           home: !_store.prefsLoaded
               ? const _SplashPage()
               : _store.showOnboarding
-                  ? OnboardingPage(
-                      store: _store,
-                      onLocalLogin: _store.finishOnboardingToLogin,
-                    )
-                  : _store.loggedIn
-                      ? AppShell(store: _store)
-                      : LoginPage(store: _store),
+              ? OnboardingPage(
+                  store: _store,
+                  onLocalLogin: _store.finishOnboardingToLogin,
+                )
+              : _store.loggedIn
+              ? AppShell(store: _store)
+              : LoginPage(store: _store),
         );
       },
     );
@@ -419,6 +474,7 @@ const List<_Destination> _destinations = <_Destination>[
   ),
   _Destination(Icons.groups_outlined, Icons.groups),
   _Destination(Icons.account_tree_outlined, Icons.account_tree),
+  _Destination(Icons.forum_outlined, Icons.forum),
   _Destination(Icons.auto_awesome_outlined, Icons.auto_awesome),
   _Destination(Icons.notifications_outlined, Icons.notifications),
   _Destination(Icons.settings_outlined, Icons.settings),
@@ -467,14 +523,19 @@ class _AppShellState extends State<AppShell> {
       case 5:
         return CommitteePage(store: widget.store);
       case 6:
-        return AiProposalsPage(store: widget.store);
+        return DiscussionPage(
+          store: widget.store,
+          onOpenSettings: () => _goTo(9),
+        );
       case 7:
-        return NotificationsPage(store: widget.store);
+        return AiProposalsPage(store: widget.store);
       case 8:
-        return SettingsPage(store: widget.store, onOpenHelp: () => _goTo(10));
+        return NotificationsPage(store: widget.store);
       case 9:
-        return ProfilePage(store: widget.store);
+        return SettingsPage(store: widget.store, onOpenHelp: () => _goTo(11));
       case 10:
+        return ProfilePage(store: widget.store);
+      case 11:
         return const HelpPage();
       default:
         return DashboardPage(store: widget.store, goTo: _goTo);
@@ -498,18 +559,18 @@ class _AppShellState extends State<AppShell> {
           ),
         );
       },
-      child: KeyedSubtree(
-        key: ValueKey<int>(_index),
-        child: _page(),
-      ),
+      child: KeyedSubtree(key: ValueKey<int>(_index), child: _page()),
     );
   }
 
   int? _badgeFor(int index) {
-    if (index == 6 && widget.store.pendingAiProposalCount > 0) {
+    if (index == 6 && widget.store.unreadDiscussionNotifications > 0) {
+      return widget.store.unreadDiscussionNotifications;
+    }
+    if (index == 7 && widget.store.pendingAiProposalCount > 0) {
       return widget.store.pendingAiProposalCount;
     }
-    if (index == 7 && widget.store.unreadNotifications > 0) {
+    if (index == 8 && widget.store.unreadNotifications > 0) {
       return widget.store.unreadNotifications;
     }
     return null;
@@ -524,17 +585,30 @@ class _AppShellState extends State<AppShell> {
       builder: (BuildContext sheetContext) {
         final ThemeData theme = Theme.of(sheetContext);
         return SafeArea(
-          child: Padding(
+          // Bisa digeser di layar pendek/landscape agar tile dan
+          // tombol bawah tidak terpotong.
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(
-                  widget.store.strings.moreMenu,
-                  style: theme.textTheme.titleLarge,
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        widget.store.strings.moreMenu,
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: widget.store.strings.t('Tutup', 'Close'),
+                      onPressed: () => Navigator.pop(sheetContext),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
                   widget.store.strings.moreMenuSubtitle,
                   style: theme.textTheme.bodySmall,
@@ -547,7 +621,7 @@ class _AppShellState extends State<AppShell> {
                     for (int i = 4; i < _destinations.length; i++)
                       SizedBox(
                         width: (MediaQuery.sizeOf(sheetContext).width - 52) / 3,
-                        height: 104,
+                        height: 92,
                         child: _MoreMenuTile(
                           icon: i == _index
                               ? _destinations[i].selectedIcon
@@ -607,33 +681,27 @@ class _AppShellState extends State<AppShell> {
     final ThemeData theme = Theme.of(context);
     final int bottomIndex = _index < 4 ? _index : 4;
     return Scaffold(
+      // AppBar ponsel ringkas: merek saja. Nama halaman tampil sekali
+      // sebagai judul besar halaman (tidak dobel), status server tetap
+      // berupa pil berlabel teks, dan Profil diakses lewat menu
+      // Lainnya agar bar atas tidak berdesakan di layar 360px.
       appBar: AppBar(
-        toolbarHeight: 62,
+        toolbarHeight: 56,
         backgroundColor: theme.colorScheme.surface,
         surfaceTintColor: Colors.transparent,
-        titleSpacing: 14,
+        titleSpacing: 16,
         title: Row(
           children: <Widget>[
-            const KalaArthaLogo(size: 34),
-            const SizedBox(width: 10),
+            const KalaArthaLogo(size: 32),
+            const SizedBox(width: 9),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    'KalaArtha',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  Text(
-                    '${widget.store.strings.destinations[_index]} • '
-                    '${widget.store.onlineLabel}',
-                    style: theme.textTheme.bodySmall,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+              child: Text(
+                'KalaArtha',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ),
           ],
@@ -642,32 +710,23 @@ class _AppShellState extends State<AppShell> {
           RealtimeStatusIndicator(
             store: widget.store,
             compact: true,
-            onTap: () => _goTo(8),
+            onTap: () => _goTo(9),
           ),
           IconButton(
             tooltip: widget.store.strings.notifications,
-            onPressed: () => _goTo(7),
+            onPressed: () => _goTo(8),
             icon: Badge(
               isLabelVisible: widget.store.unreadNotifications > 0,
               label: Text('${widget.store.unreadNotifications}'),
               child: const Icon(Icons.notifications_outlined),
             ),
           ),
-          IconButton(
-            tooltip: widget.store.strings.profile,
-            onPressed: () => _goTo(9),
-            icon: ProfileAvatar(
-              name: widget.store.currentUserName,
-              photoBase64: widget.store.profilePhotoBase64,
-              size: 32,
-            ),
-          ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
         ],
       ),
       body: SafeArea(top: false, child: _pageSwitcher(context)),
       bottomNavigationBar: NavigationBar(
-        height: 70,
+        height: 68,
         selectedIndex: bottomIndex,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         onDestinationSelected: (int index) {
@@ -686,11 +745,15 @@ class _AppShellState extends State<AppShell> {
             ),
           NavigationDestination(
             icon: Badge(
-              isLabelVisible: widget.store.pendingAiProposalCount +
+              // Semua pemberitahuan di balik menu Lainnya ikut terhitung:
+              // diskusi + usulan AI + notifikasi.
+              isLabelVisible:
+                  widget.store.unreadDiscussionNotifications +
+                      widget.store.pendingAiProposalCount +
                       widget.store.unreadNotifications >
                   0,
               label: Text(
-                '${widget.store.pendingAiProposalCount + widget.store.unreadNotifications}',
+                '${widget.store.unreadDiscussionNotifications + widget.store.pendingAiProposalCount + widget.store.unreadNotifications}',
               ),
               child: const Icon(Icons.grid_view_outlined),
             ),
@@ -791,11 +854,7 @@ class _AppShellState extends State<AppShell> {
                       label: widget.store.strings.destinations[i],
                       selected: i == _index,
                       compact: compact,
-                      badge: i == 6 && widget.store.pendingAiProposalCount > 0
-                          ? widget.store.pendingAiProposalCount
-                          : i == 7 && widget.store.unreadNotifications > 0
-                              ? widget.store.unreadNotifications
-                              : null,
+                      badge: _badgeFor(i),
                       onTap: () => _goTo(i),
                     ),
                 ],
@@ -812,7 +871,7 @@ class _AppShellState extends State<AppShell> {
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        onTap: () => _goTo(9),
+                        onTap: () => _goTo(10),
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -879,7 +938,7 @@ class _AppShellState extends State<AppShell> {
                       alignment: Alignment.centerLeft,
                       child: RealtimeStatusIndicator(
                         store: widget.store,
-                        onTap: () => _goTo(8),
+                        onTap: () => _goTo(9),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -897,7 +956,7 @@ class _AppShellState extends State<AppShell> {
                   RealtimeStatusIndicator(
                     store: widget.store,
                     iconOnly: true,
-                    onTap: () => _goTo(8),
+                    onTap: () => _goTo(9),
                   ),
                   const SizedBox(height: 6),
                   IconButton(
@@ -908,7 +967,7 @@ class _AppShellState extends State<AppShell> {
                       photoBase64: widget.store.profilePhotoBase64,
                       size: 34,
                     ),
-                    onPressed: () => _goTo(9),
+                    onPressed: () => _goTo(10),
                   ),
                   IconButton(
                     tooltip: widget.store.strings.logout,
@@ -1007,8 +1066,8 @@ class _SidebarItemState extends State<_SidebarItem> {
         color: widget.selected
             ? theme.colorScheme.primary
             : active
-                ? theme.colorScheme.primary.withOpacity(0.10)
-                : Colors.transparent,
+            ? theme.colorScheme.primary.withOpacity(0.10)
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(14),
         boxShadow: widget.selected
             ? <BoxShadow>[
@@ -1039,8 +1098,9 @@ class _SidebarItemState extends State<_SidebarItem> {
                     color: foreground,
                     fontSize: 10.5,
                     height: 1.1,
-                    fontWeight:
-                        widget.selected ? FontWeight.w800 : FontWeight.w600,
+                    fontWeight: widget.selected
+                        ? FontWeight.w800
+                        : FontWeight.w600,
                   ),
                 ),
               ],
@@ -1083,8 +1143,9 @@ class _SidebarItemState extends State<_SidebarItem> {
                       widget.label,
                       style: TextStyle(
                         color: foreground,
-                        fontWeight:
-                            widget.selected ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight: widget.selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
                         fontSize: 14.5,
                       ),
                     ),
@@ -1198,8 +1259,9 @@ class TagBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color:
-            selected ? Colors.white.withOpacity(0.25) : theme.colorScheme.error,
+        color: selected
+            ? Colors.white.withOpacity(0.25)
+            : theme.colorScheme.error,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(

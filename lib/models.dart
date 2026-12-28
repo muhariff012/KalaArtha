@@ -9,7 +9,7 @@ enum TaskStatus { todo, doing, done }
 
 enum Priority { rendah, sedang, tinggi }
 
-enum NotifKind { jadwal, tugas, keuangan, sistem }
+enum NotifKind { jadwal, tugas, keuangan, diskusi, sistem }
 
 extension TaskStatusLabel on TaskStatus {
   String get label {
@@ -479,10 +479,58 @@ class AppNotification {
         return Icons.task_alt;
       case NotifKind.keuangan:
         return Icons.account_balance_wallet;
+      case NotifKind.diskusi:
+        return Icons.forum;
       case NotifKind.sistem:
         return Icons.info_outline;
     }
   }
+}
+
+/// Satu pesan di Diskusi panitia aktif.
+///
+/// Pesan ikut disimpan lokal, backup acara, dan sinkronisasi
+/// real-time. Pesan baru dari anggota lain yang tiba lewat
+/// sinkronisasi dibuatkan notifikasi [NotifKind.diskusi] oleh
+/// `AppStore`, sehingga lonceng di halaman Diskusi ber-badge.
+class DiscussionMessage {
+  DiscussionMessage({
+    required this.id,
+    required this.author,
+    required this.body,
+    required this.createdAt,
+    this.committeeId,
+    DateTime? updatedAt,
+  }) : updatedAt = updatedAt ?? createdAt;
+
+  final String id;
+  final String author;
+  final String body;
+  final DateTime createdAt;
+  String? committeeId;
+
+  /// Dipakai penggabungan sinkronisasi (last-write-wins per id).
+  DateTime updatedAt;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'author': author,
+        'body': body,
+        'createdAt': createdAt.toIso8601String(),
+        'committeeId': committeeId,
+        'updatedAt': updatedAt.toIso8601String(),
+      };
+
+  factory DiscussionMessage.fromJson(Map<String, dynamic> json) =>
+      DiscussionMessage(
+        id: json['id'] as String? ?? '',
+        author: json['author'] as String? ?? 'Anggota',
+        body: json['body'] as String? ?? '',
+        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+            DateTime.now(),
+        committeeId: json['committeeId'] as String?,
+        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
+      );
 }
 
 /// Satu langkah penerapan metode manajemen proyek.

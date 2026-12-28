@@ -37,6 +37,19 @@ void main() {
       expect(find.text(label), findsWidgets, reason: label);
     }
     expect(find.text('Saldo Kas'), findsOneWidget);
+    // Judul halaman tidak dobel: hanya judul besar + label navigasi.
+    expect(find.text('Beranda'), findsNWidgets(2));
+    // Tombol aksi header sama lebar di ponsel.
+    final Size tugasBaru = tester.getSize(find.ancestor(
+      of: find.text('Tugas Baru'),
+      matching: find.byType(FilledButton),
+    ));
+    final Size jadwalBaru = tester.getSize(find.ancestor(
+      of: find.text('Jadwal Baru'),
+      matching: find.byType(OutlinedButton),
+    ));
+    expect(tugasBaru.width, closeTo(jadwalBaru.width, 1));
+    expect(tugasBaru.height, greaterThanOrEqualTo(44));
 
     for (final String label in <String>['Jadwal', 'Tugas', 'Keuangan']) {
       await tester.tap(find.text(label).last);
@@ -48,11 +61,14 @@ void main() {
         of: find.byType(NavigationBar), matching: find.text('Lainnya')));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.text('Menu Lainnya'), findsOneWidget);
+    expect(find.byTooltip('Tutup'), findsOneWidget);
+    expect(find.text('Diskusi'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     for (final String label in <String>[
       'Tim & Metode',
       'Panitia',
+      'Diskusi',
       'Usulan AI',
       'Notifikasi',
       'Pengaturan',
@@ -85,5 +101,33 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     }
+  });
+
+  testWidgets('Android 360 font besar: Beranda dan Keuangan tanpa overflow',
+      (WidgetTester tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _loginAt(tester, const Size(360, 800));
+    expect(find.text('Saldo Kas'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Keuangan').last);
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    // Aksi utama keuangan selebar layar, dua unduhan sama lebar.
+    final Size catat = tester.getSize(find.ancestor(
+      of: find.text('Catat Transaksi'),
+      matching: find.byType(FilledButton),
+    ));
+    final Size excel = tester.getSize(find.ancestor(
+      of: find.text('Unduh Excel'),
+      matching: find.byType(OutlinedButton),
+    ));
+    final Size lpj = tester.getSize(find.ancestor(
+      of: find.text('Unduh LPJ'),
+      matching: find.byType(OutlinedButton),
+    ));
+    expect(excel.width, closeTo(lpj.width, 1));
+    expect(catat.width, greaterThan(excel.width * 1.8));
+    await tester.pumpWidget(const SizedBox());
   });
 }

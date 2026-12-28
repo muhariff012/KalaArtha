@@ -14,7 +14,7 @@ import 'package:kalaartha/widgets/common.dart';
 import 'package:kalaartha/widgets/logo.dart';
 import 'package:kalaartha/widgets/realtime_status_indicator.dart';
 
-/// Halaman Notifikasi: pengingat jadwal/tugas/keuangan, tandai dibaca,
+/// Halaman Notifikasi: pengingat jadwal/tugas/keuangan/diskusi, tandai dibaca,
 /// dan periksa jatuh tempo secara manual.
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key, required this.store});
@@ -69,7 +69,8 @@ class NotificationsPage extends StatelessWidget {
                   ? const EmptyState(
                       icon: Icons.notifications_none,
                       message: 'Belum ada notifikasi. Notifikasi dibuat saat '
-                          'jadwal, tugas, atau transaksi baru ditambahkan.',
+                          'jadwal, tugas, transaksi, atau pesan diskusi '
+                          'baru ditambahkan.',
                     )
                   : Column(
                       children: <Widget>[

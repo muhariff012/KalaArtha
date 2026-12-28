@@ -170,6 +170,19 @@ Finance is the most protected part of KalaArtha:
 - When the Treasurer changes, the former Treasurer becomes a Member, the
   editor list is cleared, and the new Treasurer selects their own editors.
 
+### Committee discussion with a notification bell
+
+- The **Discussion** page is a shared message board for the active
+  committee. Messages are stored on the device, included in the event
+  backup, and carried by the real-time sync server when it is connected.
+- A **bell in the Discussion header** shows a badge with the number of
+  unread discussion notifications; tapping it marks them as read. The
+  Discussion menu item carries the same badge on Android and desktop.
+- New messages from other members that arrive through sync create a
+  notification automatically. Your own messages never notify yourself.
+  Without a sync server, discussion stays on that device and no
+  cross-device notification is sent.
+
 ### AI through the Rust MCP server
 
 KalaArtha includes a **Model Context Protocol (MCP) server** written in
@@ -287,7 +300,8 @@ and data is not sent to a developer-owned server.
 
 - **The app runs fully locally and smoothly without a database server.**
   Groups, members, positions, teams, schedules, tasks, finance transactions,
-  notifications, finance audit entries, and AI Proposals are stored
+  notifications, discussion messages, finance audit entries, and AI
+  Proposals are stored
   persistently on the device.
 - **The Rust MCP server runs on your own computer/server** for AI schedules,
   tasks, and structure. AI is prohibited from accessing finance.

@@ -45,6 +45,7 @@ class AppStrings {
           'Finance',
           'Teams & Methods',
           'Committee',
+          'Discussion',
           'AI Proposals',
           'Notifications',
           'Settings',
@@ -58,6 +59,7 @@ class AppStrings {
           'Keuangan',
           'Tim & Metode',
           'Panitia',
+          'Diskusi',
           'Usulan AI',
           'Notifikasi',
           'Pengaturan',
@@ -75,6 +77,7 @@ class AppStrings {
   String get darkMode => t('Mode Gelap', 'Dark Mode');
   String get logout => t('Keluar', 'Log Out');
   String get notifications => t('Notifikasi', 'Notifications');
+  String get discussion => t('Diskusi', 'Discussion');
   String get profile => t('Profil', 'Profile');
   String get settings => t('Pengaturan', 'Settings');
   String get languageLabel => t('Bahasa aplikasi', 'App language');

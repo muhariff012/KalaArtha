@@ -112,6 +112,9 @@ class AppStore extends ChangeNotifier {
   final List<TaskItem> tasks = <TaskItem>[];
   final List<TransactionItem> transactions = <TransactionItem>[];
   final List<AppNotification> notifications = <AppNotification>[];
+
+  /// Pesan Diskusi semua acara; tampilan menyaring acara aktif.
+  final List<DiscussionMessage> discussions = <DiscussionMessage>[];
   final List<Committee> committees = <Committee>[];
 
   /// Draft usulan AI yang menunggu persetujuan manusia. Belum menjadi
@@ -279,12 +282,17 @@ class AppStore extends ChangeNotifier {
       notifications,
       AppNotification.fromJson,
     );
+    restoreList<DiscussionMessage>(
+      'discussions',
+      discussions,
+      DiscussionMessage.fromJson,
+    );
     final int savedSeq = decoded['seq'] as int? ?? 0;
     if (savedSeq > _seq) _seq = savedSeq;
   }
 
   /// Simpan seluruh data inti lokal: grup, anggota, jabatan, tim,
-  /// jadwal, tugas, transaksi keuangan, notifikasi, audit, dan
+  /// jadwal, tugas, transaksi keuangan, notifikasi, diskusi, audit, dan
   /// usulan AI. Tidak memerlukan database server.
   void _persistGroupState() {
     if (!_groupPersistenceReady) return;
@@ -303,6 +311,8 @@ class AppStore extends ChangeNotifier {
           transactions.map((TransactionItem e) => e.toJson()).toList(),
       'notifications':
           notifications.map((AppNotification e) => e.toJson()).toList(),
+      'discussions':
+          discussions.map((DiscussionMessage e) => e.toJson()).toList(),
       'seq': _seq,
     });
     _persist(
@@ -941,6 +951,42 @@ class AppStore extends ChangeNotifier {
       AiProposal.fromJson,
       (AiProposal e) => e.committeeId,
     );
+    // Pesan diskusi baru dari anggota lain yang tiba lewat server
+    // dibuatkan notifikasi, agar lonceng Diskusi/Notifikasi ber-badge.
+    // Pesan sendiri tidak menotifikasi diri sendiri.
+    final Set<String> knownDiscussionIds = discussions
+        .where((DiscussionMessage e) => e.committeeId == committeeId)
+        .map((DiscussionMessage e) => e.id)
+        .toSet();
+    replace<DiscussionMessage>(
+      discussions,
+      'discussions',
+      DiscussionMessage.fromJson,
+      (DiscussionMessage e) => e.committeeId,
+    );
+    if (notificationsEnabled) {
+      for (final DiscussionMessage message in discussions.where(
+        (DiscussionMessage e) =>
+            e.committeeId == committeeId &&
+            !knownDiscussionIds.contains(e.id) &&
+            e.author.trim().toLowerCase() != actorName.trim().toLowerCase(),
+      )) {
+        notifications.insert(
+          0,
+          AppNotification(
+            id: _nextId('notif-diskusi'),
+            title: strings.t(
+              'Pesan diskusi baru dari ${message.author}',
+              'New discussion message from ${message.author}',
+            ),
+            body: message.body,
+            date: message.createdAt,
+            kind: NotifKind.diskusi,
+            committeeId: committeeId,
+          ),
+        );
+      }
+    }
     financeAuditLog.removeWhere(
       (FinanceAuditEntry e) => e.committeeId == committeeId,
     );
@@ -1014,6 +1060,19 @@ class AppStore extends ChangeNotifier {
   List<AppNotification> get activeNotifications => notifications
       .where((AppNotification e) => _inActive(e.committeeId))
       .toList();
+
+  /// Pesan Diskusi acara aktif, lama ke baru seperti percakapan.
+  List<DiscussionMessage> get activeDiscussionMessages {
+    final List<DiscussionMessage> result = discussions
+        .where((DiscussionMessage e) => _inActive(e.committeeId))
+        .toList()
+      ..sort(
+        (DiscussionMessage a, DiscussionMessage b) =>
+            a.createdAt.compareTo(b.createdAt),
+      );
+    return result;
+  }
+
   List<AiProposal> get activeAiProposals =>
       aiProposals.where((AiProposal e) => _inActive(e.committeeId)).toList();
   List<FinanceAuditEntry> get activeAuditLog => financeAuditLog
@@ -1125,6 +1184,14 @@ class AppStore extends ChangeNotifier {
 
   int get unreadNotifications =>
       activeNotifications.where((AppNotification n) => !n.read).length;
+
+  /// Jumlah pemberitahuan diskusi belum dibaca untuk badge lonceng
+  /// di halaman Diskusi dan menu Diskusi.
+  int get unreadDiscussionNotifications => activeNotifications
+      .where(
+        (AppNotification n) => !n.read && n.kind == NotifKind.diskusi,
+      )
+      .length;
 
   // ---------------------------------------------------------------------------
   // Panitia & peran akses
@@ -2661,6 +2728,9 @@ class AppStore extends ChangeNotifier {
           activeTransactions.map((TransactionItem e) => e.toJson()).toList(),
       'aiProposals':
           activeAiProposals.map((AiProposal e) => e.toJson()).toList(),
+      'discussions': activeDiscussionMessages
+          .map((DiscussionMessage e) => e.toJson())
+          .toList(),
       'auditLog':
           activeAuditLog.map((FinanceAuditEntry e) => e.toJson()).toList(),
     });
@@ -2853,6 +2923,19 @@ class AppStore extends ChangeNotifier {
           ),
         );
       }
+    }
+    for (final Map<String, dynamic> json in rows('discussions').take(5000)) {
+      final DiscussionMessage item = DiscussionMessage.fromJson(json);
+      discussions.add(
+        DiscussionMessage(
+          id: preserveId ? item.id : _nextId('diskusi'),
+          author: item.author,
+          body: item.body,
+          createdAt: item.createdAt,
+          committeeId: restored.id,
+          updatedAt: item.updatedAt,
+        ),
+      );
     }
     for (final Map<String, dynamic> json in rows('auditLog')) {
       final FinanceAuditEntry entry = FinanceAuditEntry.fromJson(json);
@@ -3905,6 +3988,42 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tandai hanya pemberitahuan diskusi acara aktif sebagai dibaca
+  /// (aksi lonceng di halaman Diskusi).
+  void markDiscussionNotificationsRead() {
+    for (final AppNotification n in activeNotifications) {
+      if (n.kind == NotifKind.diskusi) n.read = true;
+    }
+    _persistGroupState();
+    notifyListeners();
+  }
+
+  /// Kirim pesan ke Diskusi acara aktif.
+  ///
+  /// Pesan tersimpan lokal dan ikut antrean sinkronisasi real-time
+  /// lewat [_persistGroupState]. Pengirim tidak menerima notifikasi
+  /// untuk pesannya sendiri; perangkat anggota lain menerima
+  /// notifikasi diskusi saat pesan tiba lewat server.
+  /// Mengembalikan false bila pesan kosong atau acara terkunci.
+  bool addDiscussionMessage(String body) {
+    final String text = body.trim();
+    if (text.isEmpty || activeEventLocked) return false;
+    final DateTime now = _now();
+    discussions.add(
+      DiscussionMessage(
+        id: _nextId('diskusi'),
+        author: actorName,
+        body: text,
+        createdAt: now,
+        committeeId: activeCommittee?.id,
+        updatedAt: now,
+      ),
+    );
+    _persistGroupState();
+    notifyListeners();
+    return true;
+  }
+
   // Pengaturan ---------------------------------------------------------------
 
   void setLanguage(AppLanguage value) {
@@ -3948,6 +4067,7 @@ class AppStore extends ChangeNotifier {
     tasks.clear();
     transactions.clear();
     notifications.clear();
+    discussions.clear();
     committees.clear();
     aiProposals.clear();
     financeAuditLog.clear();
@@ -3968,6 +4088,7 @@ class AppStore extends ChangeNotifier {
     tasks.clear();
     transactions.clear();
     notifications.clear();
+    discussions.clear();
     committees.clear();
     aiProposals.clear();
     financeAuditLog.clear();
@@ -4458,6 +4579,37 @@ class AppStore extends ChangeNotifier {
         read: true,
       ),
     ]);
+
+    discussions.addAll(<DiscussionMessage>[
+      DiscussionMessage(
+        id: _nextId('diskusi'),
+        author: 'Raka',
+        body: 'Rundown gladi bersih sudah kuperbarui. '
+            'Mohon dicek sebelum rapat sore ini.',
+        createdAt: now.subtract(const Duration(hours: 2)),
+        committeeId: sampleCommittee.id,
+      ),
+      DiscussionMessage(
+        id: _nextId('diskusi'),
+        author: 'Putri',
+        body: 'Siap, bagian konsumsi sudah sesuai. '
+            'Nanti kubawa daftar finalnya.',
+        createdAt: now.subtract(const Duration(minutes: 35)),
+        committeeId: sampleCommittee.id,
+      ),
+    ]);
+    notifications.insert(
+      0,
+      AppNotification(
+        id: _nextId('notif-diskusi'),
+        title: 'Pesan diskusi baru dari Putri',
+        body: 'Siap, bagian konsumsi sudah sesuai. '
+            'Nanti kubawa daftar finalnya.',
+        date: now.subtract(const Duration(minutes: 35)),
+        kind: NotifKind.diskusi,
+        committeeId: sampleCommittee.id,
+      ),
+    );
 
     // Semua data contoh terikat panitia contoh agar acara nyata bersih.
     for (final Team team in teams) {

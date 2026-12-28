@@ -293,7 +293,7 @@ DateTime _updatedAt(Map<String, dynamic> item) =>
 
 /// Gabungkan dua keadaan acara (format backup kalaartha-backup-v1).
 ///
-/// - Tugas & jadwal: union per id, last-write-wins berdasarkan
+/// - Tugas, jadwal & pesan diskusi: union per id, last-write-wins berdasarkan
 ///   `updatedAt`.
 /// - Transaksi & pengajuan dana: union per id; id sama isi berbeda =
 ///   konflik keuangan (tidak ditimpa).
@@ -416,6 +416,7 @@ MergeResult mergeEventStates(
     'tasks': mergeLww('tasks'),
     'transactions': mergeFinance('transactions'),
     'aiProposals': mergeLww('aiProposals'),
+    'discussions': mergeLww('discussions'),
     'auditLog': mergeLww('auditLog'),
   };
   return MergeResult(

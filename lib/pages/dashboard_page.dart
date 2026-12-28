@@ -37,7 +37,11 @@ class DashboardPage extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              // Ponsel: rata lebar dengan Tugas Baru. Desktop: rata
+              // kanan alami, tidak melebar memenuhi header.
+              crossAxisAlignment: MediaQuery.sizeOf(context).width < 600
+                  ? CrossAxisAlignment.stretch
+                  : CrossAxisAlignment.end,
               children: <Widget>[
                 Tooltip(
                   message: store.canEditSchedule
@@ -57,7 +61,7 @@ class DashboardPage extends StatelessWidget {
                 if (!store.canEditSchedule) ...<Widget>[
                   const SizedBox(height: 4),
                   Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
                       Icon(
                         Icons.lock_outline,
@@ -65,9 +69,12 @@ class DashboardPage extends StatelessWidget {
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 4),
-                      Text(
-                        'Hanya Koordinator/Ketua',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      Flexible(
+                        child: Text(
+                          'Hanya Koordinator/Ketua',
+                          style: Theme.of(context).textTheme.bodySmall,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ],
                   ),
@@ -83,12 +90,9 @@ class DashboardPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 _statRow(context, income, expense),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 LayoutBuilder(
-                  builder: (
-                    BuildContext context,
-                    BoxConstraints constraints,
-                  ) {
+                  builder: (BuildContext context, BoxConstraints constraints) {
                     final bool wide = constraints.maxWidth > 980;
                     final Widget cashflow = HoverCard(
                       child: Column(
@@ -110,7 +114,7 @@ class DashboardPage extends StatelessWidget {
                     final Widget side = Column(
                       children: <Widget>[
                         _todayCard(context),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 14),
                         _progressCard(context),
                       ],
                     );
@@ -118,7 +122,7 @@ class DashboardPage extends StatelessWidget {
                       return Column(
                         children: <Widget>[
                           cashflow,
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 14),
                           side,
                         ],
                       );
@@ -133,7 +137,7 @@ class DashboardPage extends StatelessWidget {
                     );
                   },
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 _urgentCard(context),
               ],
             ),
@@ -177,19 +181,23 @@ class DashboardPage extends StatelessWidget {
         value: store.unreadNotifications,
         color: Colors.orange,
         formatter: (int v) => '$v',
-        onTap: () => goTo(7),
+        onTap: () => goTo(8),
       ),
     ];
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         if (constraints.maxWidth < 760) {
           return Wrap(
-            spacing: 14,
-            runSpacing: 14,
+            spacing: 12,
+            runSpacing: 12,
             children: <Widget>[
               for (final Widget card in cards)
                 SizedBox(
-                  width: (constraints.maxWidth - 14) / 2,
+                  width: (constraints.maxWidth - 12) / 2,
+                  // Tinggi seragam: kartu tidak lagi timpang/berongga,
+                  // dan ikut membesar saat font sistem diperbesar.
+                  height: 116 +
+                      (MediaQuery.textScalerOf(context).scale(1) - 1) * 48,
                   child: card,
                 ),
             ],
@@ -217,33 +225,49 @@ class DashboardPage extends StatelessWidget {
     String Function(int value)? formatter,
   }) {
     final ThemeData theme = Theme.of(context);
+    final bool phone = MediaQuery.sizeOf(context).width < 600;
     return HoverCard(
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.13),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color, size: 22),
+          Row(
+            children: <Widget>[
+              Container(
+                padding: EdgeInsets.all(phone ? 7 : 10),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.13),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: phone ? 19 : 22),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
-          AnimatedNumber(
-            value: value,
-            formatter: formatter ?? formatRupiah,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontSize: MediaQuery.sizeOf(context).width < 600 ? 19 : null,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          SizedBox(height: phone ? 10 : 14),
+          // Nominal besar mengecil halus, tidak pecah dua baris.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: AnimatedNumber(
+              value: value,
+              formatter: formatter ?? formatRupiah,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontSize: phone ? 19 : null,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ],
@@ -293,23 +317,23 @@ class DashboardPage extends StatelessWidget {
                         children: <Widget>[
                           Text(
                             item.title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           Text(
                             '${item.startTimeLabel} • '
                             '${store.teamName(item.teamId)}'
-                            '${item.method == null ? '' : ' • ${item.method}'}',
+                            '${item.method == null ? '' : ' • ${item.method}'}'
+                            '${MediaQuery.sizeOf(context).width < 600 ? ' • ${item.durationMinutes} menit' : ''}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
                       ),
                     ),
-                    TagChip(
-                      label: '${item.durationMinutes} menit',
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
+                    if (MediaQuery.sizeOf(context).width >= 600)
+                      TagChip(
+                        label: '${item.durationMinutes} menit',
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                   ],
                 ),
               ),
@@ -334,9 +358,10 @@ class DashboardPage extends StatelessWidget {
             children: <Widget>[
               Text(
                 '${(store.taskProgress * 100).round()}%',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                style: Theme.of(context)
+                    .textTheme
+                    .headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(width: 10),
               Flexible(
@@ -397,12 +422,15 @@ class DashboardPage extends StatelessWidget {
                 subtitle: Text(
                   '${task.assignee} • ${store.teamName(task.teamId)} • '
                   'tenggat ${formatTanggalSingkat(task.due)} '
-                  '(${labelRelatif(task.due)})',
+                  '(${labelRelatif(task.due)})'
+                  '${MediaQuery.sizeOf(context).width < 600 ? ' • ${task.priority.label}' : ''}',
                 ),
-                trailing: TagChip(
-                  label: task.priority.label,
-                  color: task.priority.color(context),
-                ),
+                trailing: MediaQuery.sizeOf(context).width < 600
+                    ? null
+                    : TagChip(
+                        label: task.priority.label,
+                        color: task.priority.color(context),
+                      ),
               ),
         ],
       ),

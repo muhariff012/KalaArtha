@@ -41,9 +41,7 @@ class FinancePage extends StatelessWidget {
               onPressed: store.canEditFinance
                   ? () => _downloadFinanceExcel(context)
                   : null,
-              icon: Icon(
-                store.canEditFinance ? Icons.download : Icons.lock,
-              ),
+              icon: Icon(store.canEditFinance ? Icons.download : Icons.lock),
               label: Text(store.strings.t('Unduh Excel', 'Download Excel')),
             ),
             const SizedBox(width: 10),
@@ -62,7 +60,8 @@ class FinancePage extends StatelessWidget {
                   : null,
               icon: Icon(store.canEditFinance ? Icons.add : Icons.lock),
               label: Text(
-                  store.strings.t('Catat Transaksi', 'Record Transaction')),
+                store.strings.t('Catat Transaksi', 'Record Transaction'),
+              ),
             ),
           ],
         ),
@@ -74,29 +73,26 @@ class FinancePage extends StatelessWidget {
               children: <Widget>[
                 if (!store.canEditFinance) ...<Widget>[
                   LockBanner(message: store.financeLockReason),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
                 ],
                 _financePasswordCard(context),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 _treasurerCard(context),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 _financeManagersCard(context),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 _lpjKeuanganCard(context),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 _budgetsCard(context),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 _fundRequestsCard(context),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 _rabCard(context),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 _auditCard(context),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 LayoutBuilder(
-                  builder: (
-                    BuildContext context,
-                    BoxConstraints constraints,
-                  ) {
+                  builder: (BuildContext context, BoxConstraints constraints) {
                     final bool wide = constraints.maxWidth > 980;
                     final Widget summary = HoverCard(
                       child: Column(
@@ -161,7 +157,7 @@ class FinancePage extends StatelessWidget {
                       return Column(
                         children: <Widget>[
                           summary,
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 14),
                           chart,
                         ],
                       );
@@ -176,7 +172,7 @@ class FinancePage extends StatelessWidget {
                     );
                   },
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 HoverCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,7 +191,7 @@ class FinancePage extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 HoverCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -240,21 +236,25 @@ class FinancePage extends StatelessWidget {
                               '${item.category} • ${item.division} • '
                               '${formatTanggalSingkat(item.date)} • '
                               '${item.proofStatus.label}'
-                              '${item.recordedBy.isEmpty ? '' : ' • dicatat ${item.recordedBy}'}',
+                              '${item.recordedBy.isEmpty ? '' : ' • dicatat ${item.recordedBy}'}'
+                              // Di ponsel nominal tampil di subjudul agar
+                              // judul transaksi tidak terjepit menu aksi.
+                              '${MediaQuery.sizeOf(context).width < 600 ? ' • ${item.isIncome ? '+' : '−'}${formatRupiah(item.amount)}' : ''}',
                             ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
-                                Text(
-                                  '${item.isIncome ? '+' : '−'}'
-                                  '${formatRupiah(item.amount)}',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    color: item.isIncome
-                                        ? Colors.green
-                                        : theme.colorScheme.error,
+                                if (MediaQuery.sizeOf(context).width >= 600)
+                                  Text(
+                                    '${item.isIncome ? '+' : '−'}'
+                                    '${formatRupiah(item.amount)}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: item.isIncome
+                                          ? Colors.green
+                                          : theme.colorScheme.error,
+                                    ),
                                   ),
-                                ),
                                 if (MediaQuery.sizeOf(context).width < 600)
                                   PopupMenuButton<String>(
                                     tooltip: 'Aksi transaksi',
@@ -300,9 +300,7 @@ class FinancePage extends StatelessWidget {
                                           ProofStatus.terverifikasi)
                                     IconButton(
                                       tooltip: 'Verifikasi bukti',
-                                      icon: const Icon(
-                                        Icons.verified_outlined,
-                                      ),
+                                      icon: const Icon(Icons.verified_outlined),
                                       onPressed: store.canEditFinance
                                           ? () => store.verifyTransactionProof(
                                                 item.id,
@@ -415,7 +413,8 @@ class FinancePage extends StatelessWidget {
                       ? () => _showSetupFinancePassword(context)
                       : null,
                   icon: const Icon(Icons.password_outlined),
-                  label: const Text('Buat Password Keuangan (Ketua)'),
+                  label: const Text('Buat Password Keuangan (Ketua)',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
               if (store.hasFinancePassword && !unlocked)
                 FilledButton.icon(
@@ -435,7 +434,8 @@ class FinancePage extends StatelessWidget {
                 OutlinedButton.icon(
                   onPressed: () => _showChangeFinancePassword(context),
                   icon: const Icon(Icons.key_outlined),
-                  label: const Text('Ganti Password (Ketua)'),
+                  label: const Text('Ganti Password (Ketua)',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
                 TextButton.icon(
                   onPressed: () => _showResetFinancePassword(context),
@@ -511,9 +511,7 @@ class FinancePage extends StatelessWidget {
       store.recordExportAudit('Dokumen LPJ');
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'LPJ diunduh. Buka di browser lalu Cetak untuk PDF.',
-          ),
+          content: Text('LPJ diunduh. Buka di browser lalu Cetak untuk PDF.'),
         ),
       );
     }
@@ -744,9 +742,7 @@ class FinancePage extends StatelessWidget {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text(
-                              'Keuangan terbuka selama 10 menit.',
-                            ),
+                            content: Text('Keuangan terbuka selama 10 menit.'),
                           ),
                         );
                       }
@@ -980,67 +976,92 @@ class FinancePage extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final GroupMember? treasurer = store.treasurer;
     final List<GroupMember> editors = store.financeEditors;
-    return HoverCard(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          ProfileAvatar(
-            name: treasurer?.profileName ?? 'Bendahara',
-            photoBase64: treasurer != null &&
-                    store.activeCommittee != null &&
-                    store.isCurrentMember(store.activeCommittee!, treasurer)
-                ? store.profilePhotoBase64
-                : treasurer?.photoBase64,
-            photoUrl: treasurer?.photoUrl,
-            size: 56,
+    final bool phone = MediaQuery.sizeOf(context).width < 600;
+    final Widget avatar = ProfileAvatar(
+      name: treasurer?.profileName ?? 'Bendahara',
+      photoBase64: treasurer != null &&
+              store.activeCommittee != null &&
+              store.isCurrentMember(store.activeCommittee!, treasurer)
+          ? store.profilePhotoBase64
+          : treasurer?.photoBase64,
+      photoUrl: treasurer?.photoUrl,
+      size: phone ? 46 : 56,
+    );
+    final Widget title = Text(
+      'Bendahara Utama: ${treasurer?.profileName ?? 'Belum ditunjuk'}',
+      style: theme.textTheme.titleMedium,
+    );
+    final Widget description = Text(
+      'Ketua menunjuk Bendahara dari anggota grup. Bendahara '
+      'adalah pemilik utama keuangan dan memilih siapa saja '
+      'yang boleh ikut mengedit keuangan. Ketua tidak '
+      'otomatis dapat mengedit keuangan kecuali dipilih '
+      'Bendahara sebagai editor.',
+      style: theme.textTheme.bodyMedium,
+    );
+    final Widget chips = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: <Widget>[
+        TagChip(
+          label: treasurer == null
+              ? 'Bendahara belum ditunjuk Ketua'
+              : 'Pemilik utama keuangan',
+          color: theme.colorScheme.primary,
+        ),
+        TagChip(
+          label: editors.isEmpty
+              ? 'Belum ada editor tambahan'
+              : '${editors.length} editor pilihan Bendahara',
+          color: AppColors.success,
+        ),
+        for (final GroupMember editor in editors)
+          TagChip(
+            label: editor.profileName,
+            color: theme.colorScheme.secondary,
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
+      ],
+    );
+    return HoverCard(
+      // Di ponsel avatar+judul sebaris, penjelasan selebar kartu di
+      // bawahnya agar teks tidak terjepit kolom sempit di samping
+      // avatar (terutama saat font sistem diperbesar).
+      child: phone
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  'Bendahara Utama: ${treasurer?.profileName ?? 'Belum ditunjuk'}',
-                  style: theme.textTheme.titleMedium,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Ketua menunjuk Bendahara dari anggota grup. Bendahara '
-                  'adalah pemilik utama keuangan dan memilih siapa saja '
-                  'yang boleh ikut mengedit keuangan. Ketua tidak '
-                  'otomatis dapat mengedit keuangan kecuali dipilih '
-                  'Bendahara sebagai editor.',
-                  style: theme.textTheme.bodyMedium,
+                Row(
+                  children: <Widget>[
+                    avatar,
+                    const SizedBox(width: 12),
+                    Expanded(child: title),
+                  ],
                 ),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    TagChip(
-                      label: treasurer == null
-                          ? 'Bendahara belum ditunjuk Ketua'
-                          : 'Pemilik utama keuangan',
-                      color: theme.colorScheme.primary,
-                    ),
-                    TagChip(
-                      label: editors.isEmpty
-                          ? 'Belum ada editor tambahan'
-                          : '${editors.length} editor pilihan Bendahara',
-                      color: AppColors.success,
-                    ),
-                    for (final GroupMember editor in editors)
-                      TagChip(
-                        label: editor.profileName,
-                        color: theme.colorScheme.secondary,
-                      ),
-                  ],
+                description,
+                const SizedBox(height: 10),
+                chips,
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                avatar,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      title,
+                      const SizedBox(height: 4),
+                      description,
+                      const SizedBox(height: 10),
+                      chips,
+                    ],
+                  ),
                 ),
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1225,8 +1246,14 @@ class FinancePage extends StatelessWidget {
               icon: Icon(
                 store.canEditFinance ? Icons.description_outlined : Icons.lock,
               ),
-              label: Text(store.strings
-                  .t('Unduh LPJ Keuangan', 'Download Financial Report')),
+              label: Text(
+                store.strings.t(
+                  'Unduh LPJ Keuangan',
+                  'Download Financial Report',
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
           const SizedBox(height: 6),
@@ -1267,8 +1294,10 @@ class FinancePage extends StatelessWidget {
                     ),
                     children: <Widget>[
                       cell(store.strings.t('Kategori', 'Category'), bold: true),
-                      cell(store.strings.t('Uraian', 'Description'),
-                          bold: true),
+                      cell(
+                        store.strings.t('Uraian', 'Description'),
+                        bold: true,
+                      ),
                       cell(
                         store.strings.t('Jumlah (Rp)', 'Amount (IDR)'),
                         bold: true,
@@ -1319,7 +1348,8 @@ class FinancePage extends StatelessWidget {
                   ? () => _showAddDivisionBudgetDialog(context)
                   : null,
               icon: const Icon(Icons.add),
-              label: const Text('Tambah Divisi/Pagu'),
+              label: const Text('Tambah Divisi/Pagu',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ),
           const SizedBox(height: 6),
@@ -1414,8 +1444,9 @@ class FinancePage extends StatelessWidget {
     BuildContext context,
     DivisionBudget budget,
   ) async {
-    final TextEditingController amount =
-        TextEditingController(text: budget.limitAmount.toString());
+    final TextEditingController amount = TextEditingController(
+      text: budget.limitAmount.toString(),
+    );
     final GlobalKey<FormState> formKey = GlobalKey<FormState>();
     await showDialog<void>(
       context: context,
@@ -1550,9 +1581,7 @@ class FinancePage extends StatelessWidget {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(
-                    color: theme.colorScheme.outlineVariant,
-                  ),
+                  border: Border.all(color: theme.colorScheme.outlineVariant),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1790,7 +1819,8 @@ class FinancePage extends StatelessWidget {
               onPressed:
                   store.canEditFinance ? () => _showRabDialog(context) : null,
               icon: const Icon(Icons.add),
-              label: const Text('Tambah Item RAB'),
+              label: const Text('Tambah Item RAB',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ),
           const SizedBox(height: 6),
@@ -1888,16 +1918,18 @@ class FinancePage extends StatelessWidget {
                         child: TextField(
                           controller: qty,
                           keyboardType: TextInputType.number,
-                          decoration:
-                              const InputDecoration(labelText: 'Jumlah'),
+                          decoration: const InputDecoration(
+                            labelText: 'Jumlah',
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: TextField(
                           controller: unit,
-                          decoration:
-                              const InputDecoration(labelText: 'Satuan'),
+                          decoration: const InputDecoration(
+                            labelText: 'Satuan',
+                          ),
                         ),
                       ),
                     ],
@@ -1916,9 +1948,7 @@ class FinancePage extends StatelessWidget {
                   const SizedBox(height: 12),
                   TextField(
                     controller: source,
-                    decoration: const InputDecoration(
-                      labelText: 'Sumber dana',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Sumber dana'),
                   ),
                 ],
               ),
@@ -2139,6 +2169,7 @@ class FinancePage extends StatelessWidget {
     return Row(
       children: <Widget>[
         Expanded(
+          flex: 2,
           child: Text(
             label,
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -2146,12 +2177,22 @@ class FinancePage extends StatelessWidget {
             ),
           ),
         ),
-        AnimatedNumber(
-          value: value,
-          formatter: formatRupiah,
-          style:
-              (bold ? theme.textTheme.titleLarge : theme.textTheme.titleMedium)
+        const SizedBox(width: 10),
+        // Nominal besar/font besar menyusut halus, tidak overflow.
+        Flexible(
+          flex: 3,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: AnimatedNumber(
+              value: value,
+              formatter: formatRupiah,
+              style: (bold
+                      ? theme.textTheme.titleLarge
+                      : theme.textTheme.titleMedium)
                   ?.copyWith(fontWeight: FontWeight.w800, color: color),
+            ),
+          ),
         ),
       ],
     );

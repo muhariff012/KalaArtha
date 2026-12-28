@@ -137,9 +137,15 @@ class _LoginPageState extends State<LoginPage> {
                       const Row(
                         children: <Widget>[
                           Expanded(child: Divider()),
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 12),
-                            child: Text('Punya kode invite?'),
+                          Flexible(
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 12),
+                              child: Text(
+                                'Punya kode invite?',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                           ),
                           Expanded(child: Divider()),
                         ],
